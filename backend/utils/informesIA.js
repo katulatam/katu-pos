@@ -272,9 +272,14 @@ async function semanal(ahora = new Date()) {
       const inf = await generar(e._id, { tipo: 'resumen', periodo: '7d', origen: 'semanal', regenerar: true });
       const admins = await Usuario.find({ empresa: e._id, rol: 'admin', estado: true }).select('nombre correo').lean();
       const url = `${require('./empresas').urlEmpresa(e.slug)}/admin/informes-ia.html?id=${inf._id}`;
-      const a = inf.analisis, esc = s => String(s || '').replace(/[<>&]/g, x => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[x]));
-      const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#0B1729;line-height:1.55"><div style="background:linear-gradient(120deg,#05C3DD,#7C6CFF);color:#fff;padding:22px;border-radius:14px 14px 0 0"><div style="font-size:13px;opacity:.9">Tu semana en ${esc(e.nombre)}</div><div style="font-size:21px;font-weight:bold;margin-top:4px">${esc(a.titular)}</div></div><div style="background:#fff;border:1px solid #E3E9F2;border-top:0;padding:22px;border-radius:0 0 14px 14px"><p>${esc(a.resumen)}</p>${a.hallazgos.map(h => `<p style="margin:0 0 10px"><b>${h.tipo === 'alerta' ? '⚠️' : h.tipo === 'positivo' ? '✅' : '•'} ${esc(h.titulo)}</b><br>${esc(h.detalle)}</p>`).join('')}<p style="margin:16px 0 6px;font-weight:bold">Qué te recomendamos esta semana</p>${a.acciones.map(x => `<p style="margin:0 0 8px">→ <b>${esc(x.titulo)}</b>: ${esc(x.detalle)}</p>`).join('')}<p style="margin:20px 0 0"><a href="${url}" style="background:#0391A6;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:bold;display:inline-block">Ver el informe completo</a></p><p style="font-size:12px;color:#7E8FA9;margin-top:18px">Puedes desactivar este correo en Informes con IA.</p></div></div>`;
-      for (const u of admins) await correo.enviar({ a: u.correo, asunto: `Tu semana en ${e.nombre}: ${a.titular}`.slice(0, 150), html, texto: `${a.titular}\n\n${a.resumen}\n\nVer el informe: ${url}`, nombreRemitente: 'Katú POS' }).catch(x => console.error('[informes.semanal.correo]', x.message));
+      const a = inf.analisis, { armar, esc } = require('./correo/sistema');
+      const m = armar({
+        color: '#7C6CFF', marca: `Tu semana en ${e.nombre}`, titulo: a.titular, preheader: a.resumen.slice(0, 140),
+        parrafos: [esc(a.resumen), ...a.hallazgos.map(h => `<b>${h.tipo === 'alerta' ? '⚠️' : h.tipo === 'positivo' ? '✅' : '•'} ${esc(h.titulo)}</b><br>${esc(h.detalle)}`)],
+        destacado: a.acciones.length ? `<b>Qué te recomendamos esta semana</b><br>${a.acciones.map(x => `→ <b>${esc(x.titulo)}</b>: ${esc(x.detalle)}`).join('<br>')}` : '',
+        boton: { texto: 'Ver el informe completo', url }, pie: 'Puedes desactivar este correo en Informes con IA.',
+      });
+      for (const u of admins) await correo.enviar({ a: u.correo, asunto: `Tu semana en ${e.nombre}: ${a.titular}`.slice(0, 150), ...m, nombreRemitente: 'Katú POS', datos: { tipo: 'informe_semanal' } }).catch(x => console.error('[informes.semanal.correo]', x.message));
       enviados++;
     } catch (x) { console.error('[informes.semanal]', e.slug, x.message); }
   }

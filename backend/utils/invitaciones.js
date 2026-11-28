@@ -17,33 +17,26 @@ const ROL = {
   domiciliario: ['Domicilios', 'a la app de domiciliarios'],
   asesor: ['Asesor de WhatsApp', 'a la bandeja de WhatsApp'],
 };
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const colorValido = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '#05C3DD');
+const { armar, esc } = require('./correo/sistema');
 
 function correo({ tipo, nombre, negocio, rol, url, color }) {
   const [titulo, destino] = ROL[rol] || ROL.cajero;
   const horas = HORAS[tipo];
   const nuevo = tipo === 'invitacion';
   const asunto = nuevo ? `${negocio} te invitó a Katú POS` : `Restablece tu contraseña de Katú POS · ${negocio}`;
-  const cabecera = nuevo ? `Te damos la bienvenida a ${esc(negocio)}` : 'Restablece tu contraseña';
   const intro = nuevo
     ? `<b>${esc(negocio)}</b> te creó un usuario de <b>${esc(titulo)}</b> para entrar ${esc(destino)}.`
     : tipo === 'restablecer'
       ? `Tu administrador de <b>${esc(negocio)}</b> te envió este enlace para que crees una contraseña nueva y vuelvas a entrar ${esc(destino)}.`
       : `Recibimos una solicitud para restablecer tu contraseña de <b>${esc(negocio)}</b>.`;
-  const boton = nuevo ? 'Crear mi contraseña' : 'Crear contraseña nueva';
-  const pie = nuevo ? 'Si no esperabas este correo, ignóralo.' : 'Si no lo pediste, ignora este correo: tu contraseña actual sigue funcionando.';
-  const texto = `Hola ${nombre}:\n\n${intro.replace(/<[^>]+>/g, '')}\n\n${boton} aquí (el enlace vence en ${horas} horas):\n${url}\n\n${pie}`;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0B1729;line-height:1.55">
-  <div style="background:${colorValido(color)};color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:13px;opacity:.9">Katú POS · ${esc(negocio)}</div><div style="font-size:21px;font-weight:bold;margin-top:4px">${cabecera}</div></div>
-  <div style="background:#fff;border:1px solid #E3E9F2;border-top:0;padding:24px;border-radius:0 0 14px 14px">
-    <p style="margin:0 0 12px">Hola ${esc(nombre)}:</p>
-    <p style="margin:0 0 20px">${intro}</p>
-    <p style="margin:0 0 22px"><a href="${esc(url)}" style="background:#0B1729;color:#fff;text-decoration:none;padding:13px 24px;border-radius:10px;font-weight:bold;display:inline-block">${boton}</a></p>
-    <p style="font-size:13px;color:#51637F;margin:0">El enlace vence en ${horas} horas y sirve una sola vez.${tipo === 'olvide' ? '' : ' Si vence, pídele a tu administrador uno nuevo.'}</p>
-    <p style="font-size:12px;color:#7E8FA9;margin:18px 0 0">${pie}</p>
-  </div></div>`;
-  return { asunto, texto, html };
+  const m = armar({
+    color, marca: `Katú POS · ${negocio}`, titulo: nuevo ? `Te damos la bienvenida a ${negocio}` : 'Restablece tu contraseña',
+    preheader: nuevo ? 'Crea tu contraseña para empezar' : 'Crea una contraseña nueva',
+    saludo: nombre, parrafos: [intro], boton: { texto: nuevo ? 'Crear mi contraseña' : 'Crear contraseña nueva', url },
+    nota: `El enlace vence en ${horas} horas y sirve una sola vez.${tipo === 'olvide' ? '' : ' Si vence, pídele a tu administrador uno nuevo.'}`,
+    pie: nuevo ? 'Si no esperabas este correo, ignóralo.' : 'Si no lo pediste, ignora este correo: tu contraseña actual sigue funcionando.',
+  });
+  return { asunto, ...m };
 }
 
 // tipo: invitacion | restablecer | olvide. Sin tipo: invitación si nunca ha

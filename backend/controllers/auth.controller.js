@@ -32,20 +32,10 @@ exports.olvide = manejar(async req => {
   const correo = String(req.body.correo || '').toLowerCase().trim();
   const u = correo && await Usuario.findOne({ correo, estado: true, rol: { $ne: 'super' } }).lean();
   if (u) {
-    const emp = require('../utils/empresas');
     const e = await Empresa.findById(u.empresa).lean();
     if (e) {
-      // Con SENDGRID_TEMPLATE_RECUPERAR usa esa plantilla; sin ella, el correo propio de Katú
-      const plantilla = String(process.env.SENDGRID_TEMPLATE_RECUPERAR || '').trim();
-      try {
-        if (plantilla) {
-          const token = await emp.enlaceClave(u._id, { horas: 2 });
-          const url = `${emp.urlEmpresa(e.slug)}/admin/activar.html?t=${token}&r=1`;
-          const sg = require('../utils/correo/sendgrid');
-          const r = await sg.enviarPlantilla({ a: u.correo, plantilla, nombreRemitente: 'Katú POS', etiquetas: { tipo: 'recuperar' }, datos: { asunto: 'Recupera tu contraseña de Katú POS', nombre: u.nombre.split(' ')[0], negocio: e.nombre, url_activar: url, horas: 2, anio: new Date().getFullYear() } });
-          console.log(`[correo] recuperación enviada a ${u.correo} (plantilla) id=${r.id || '-'}`);
-        } else await require('../utils/invitaciones').enviarEnlace(u, e, 'olvide');
-      } catch (err) { console.error(`[correo] recuperación NO enviada a ${u.correo}: ${err.message}`); }
+      try { await require('../utils/invitaciones').enviarEnlace(u, e, 'olvide'); }
+      catch (err) { console.error(`[correo] recuperación NO enviada a ${u.correo}: ${err.message}`); }
     }
   }
   return { ok: true };

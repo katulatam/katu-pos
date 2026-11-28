@@ -3,6 +3,7 @@ const Usuario = require('../models/Usuario');
 const CompraBolsa = require('../models/CompraBolsa');
 const stripe = require('./pagos/stripe');
 const correo = require('./correo/sendgrid');
+const sistema = require('./correo/sistema');
 const empresas = require('./empresas');
 const { ErrorApi, paisDe } = require('./contexto');
 
@@ -86,9 +87,14 @@ async function correoCompra(c) {
   const u = c.usuario ? await Usuario.findById(c.usuario).select('nombre correo').lean() : await Usuario.findOne({ empresa: e._id, rol: 'admin', estado: true }).lean();
   if (!u?.correo) return;
   const saldo = c.canal === 'whatsapp' ? e.mensajeria?.saldoWhatsapp : e.mensajeria?.saldoCorreo;
-  const texto = `Hola ${u.nombre.split(' ')[0]}:\n\nRecibimos tu pago de ${formatoMoneda(c.precio, c.moneda)} y sumamos ${miles(c.cantidad)} ${NOMBRE[c.canal]} a la bolsa de ${e.nombre}.\nSaldo disponible: ${miles(saldo || 0)}.\n\nYa puedes enviar tus campañas desde Marketing.\n\n— Equipo Katú POS`;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#0B1729;max-width:560px">${texto.split('\n').map(l => `<p style="margin:0 0 8px">${l.replace(/[<>&]/g, x => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[x])) || '&nbsp;'}</p>`).join('')}</div>`;
-  await correo.enviar({ a: u.correo, asunto: `Recarga confirmada: ${miles(c.cantidad)} ${NOMBRE[c.canal]}`, html, texto, nombreRemitente: 'Katú POS' });
+  const m = sistema.armar({
+    color: '#16C98A', titulo: 'Recarga confirmada', preheader: `Sumamos ${miles(c.cantidad)} ${NOMBRE[c.canal]} a tu bolsa`, saludo: u.nombre.split(' ')[0],
+    parrafos: [`Recibimos tu pago de <b>${sistema.esc(formatoMoneda(c.precio, c.moneda))}</b> y sumamos a la bolsa de <b>${sistema.esc(e.nombre)}</b>:`],
+    grande: `+${sistema.esc(miles(c.cantidad))} ${sistema.esc(NOMBRE[c.canal])}`,
+    destacado: `Saldo disponible: <b>${sistema.esc(miles(saldo || 0))}</b> ${sistema.esc(NOMBRE[c.canal])}. El saldo no vence.`,
+    boton: { texto: 'Ir a Marketing', url: `${empresas.urlEmpresa(e.slug)}/admin/marketing.html` },
+  });
+  await correo.enviar({ a: u.correo, asunto: `Recarga confirmada: ${miles(c.cantidad)} ${NOMBRE[c.canal]}`, ...m, nombreRemitente: 'Katú POS', datos: { tipo: 'recarga' } });
 }
 
 module.exports = { validarPaquetes, catalogo, comprar, acreditar, acreditarDesdeSesion, confirmar };

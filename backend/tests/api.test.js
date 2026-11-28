@@ -1013,7 +1013,7 @@ test('usuarios: invitación por correo, restablecer contraseña y olvidé sin pl
     assert.equal(u.invitacion, 'enviada');
     assert.equal(enviados.length, 1);
     assert.match(enviados[0].asunto, /te invitó/); assert.equal(enviados[0].datos.tipo, 'invitacion');
-    assert.match(enviados[0].html, /Crear mi contraseña/); assert.doesNotMatch(enviados[0].texto, /password|contraseña:\s*\S{8,}/i);
+    assert.match(enviados[0].html, /Crear mi contraseña/); assert.doesNotMatch(enviados[0].texto, /tu contraseña es|password/i); assert.match(enviados[0].texto, /Crear mi contraseña: https?:\/\//);
     no(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'Cualquiera1' }), 401);
     ok(await api('', 'POST', '/auth/crear-clave', { token: token(enviados[0]), password: 'PedroClave1' }));
     ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroClave1' }));
@@ -1031,7 +1031,6 @@ test('usuarios: invitación por correo, restablecer contraseña y olvidé sin pl
     ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroNueva2' }));
 
     // Olvidé mi contraseña sin plantilla de SendGrid: usa el correo propio
-    delete process.env.SENDGRID_TEMPLATE_RECUPERAR;
     ok(await api('', 'POST', '/auth/olvide', { correo: 'pedro@orbita.demo' }));
     assert.equal(enviados[2].datos.tipo, 'olvide'); assert.match(enviados[2].texto, /2 horas/);
     ok(await api('', 'POST', '/auth/crear-clave', { token: token(enviados[2]), password: 'PedroOtra33' }));

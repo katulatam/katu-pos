@@ -4,6 +4,7 @@ const Registro = require('../models/Registro');
 const empresas = require('./empresas');
 const stripe = require('./pagos/stripe');
 const correo = require('./correo/sendgrid');
+const sistema = require('./correo/sistema');
 const { ErrorApi, paisPorCodigo } = require('./contexto');
 const Pais = require('../models/Pais');
 const { proveedorDe } = require('./facturacion');
@@ -18,7 +19,6 @@ const RESERVA_MIN = 60;
 const LANDING = () => String(process.env.LANDING_URL || 'https://www.katupos.com').replace(/\/+$/, '');
 const MODULOS = ['facturacion', 'domicilios', 'gamificacion', 'fiado', 'kiosco', 'whatsapp', 'marketing'];
 const fechaLarga = (d, zona) => new Date(d).toLocaleDateString('es', { timeZone: zona || 'America/Bogota', day: 'numeric', month: 'long', year: 'numeric' });
-const limpio = s => String(s ?? '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 
 // Planes de ejemplo (precios editables en Admin > Planes)
 const PLANES_EJEMPLO = [
@@ -123,25 +123,18 @@ async function correoBienvenida(reg, empresa, usuario, token) {
   const hasta = empresa.suscripcion?.pruebaHasta && fechaLarga(empresa.suscripcion.pruebaHasta, empresa.zonaHoraria);
   const nombrePlan = hasta ? (await Plan.findOne({ codigo: empresa.suscripcion.plan }).lean())?.nombre || empresa.suscripcion.plan : '';
   const notaPrueba = hasta ? `Tu prueba gratis de ${prueba.DIAS()} días con todo el plan ${nombrePlan} va hasta el ${hasta}. No necesitas tarjeta: elige tu plan cuando quieras desde "Mi suscripción".` : '';
-  const texto = `Hola ${reg.nombre.split(' ')[0]}:\n\n¡Bienvenido a Katú POS! Tu negocio ${empresa.nombre} ya está listo.${notaPrueba ? `\n\n${notaPrueba}` : ''}\n\n1. Crea tu contraseña (el enlace vence en 72 horas):\n${activar}\n\n2. Tu panel: ${url}/admin/\n3. Tu caja: ${url}/pos/\n4. Tu tienda en línea: ${url}/\n\nTu usuario es ${usuario.correo}.\n\n— Equipo Katú POS`;
-  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#EEF2F7;font-family:Arial,Helvetica,sans-serif;color:#0B1729"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden">
-<tr><td style="background:linear-gradient(120deg,#05C3DD,#7C6CFF);padding:28px;color:#fff;font-size:24px;font-weight:bold">Katú POS</td></tr>
-<tr><td style="padding:30px;font-size:15px;line-height:1.6"><p style="margin:0 0 14px">Hola ${reg.nombre.split(' ')[0].replace(/[<>&]/g, '')}:</p><p style="margin:0 0 14px">¡Bienvenido! <b>${empresa.nombre.replace(/[<>&]/g, '')}</b> ya está listo en <b>${url.replace(/^https?:\/\//, '')}</b>.</p>${notaPrueba ? `<p style="margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#E6F8FB">${notaPrueba}</p>` : ''}
-<p style="margin:22px 0"><a href="${activar}" style="background:#0391A6;color:#fff;text-decoration:none;padding:14px 26px;border-radius:12px;font-weight:bold;display:inline-block">Crear mi contraseña</a></p>
-<p style="margin:0 0 6px;color:#51637F;font-size:13px">El enlace vence en 72 horas. Tu usuario es ${usuario.correo}.</p>
-<p style="margin:18px 0 0">Panel: <a href="${url}/admin/">${url}/admin/</a><br>Caja: <a href="${url}/pos/">${url}/pos/</a><br>Tienda en línea: <a href="${url}/">${url}/</a></p></td></tr></table></td></tr></table></body></html>`;
   const asunto = `¡${empresa.nombre} ya está en Katú POS!`;
-  const plantilla = String(process.env.SENDGRID_TEMPLATE_BIENVENIDA || '').trim();
-  // Con plantilla de SendGrid (se edita en su panel); sin ella, el diseño de aquí
-  const envio = plantilla
-    ? correo.enviarPlantilla({ a: usuario.correo, plantilla, nombreRemitente: 'Katú POS', etiquetas: { tipo: 'bienvenida', empresa: empresa._id },
-        datos: { asunto, nombre: reg.nombre.split(' ')[0], negocio: empresa.nombre, dominio: url.replace(/^https?:\/\//, ''), usuario: usuario.correo, horas: 72,
-          url_activar: activar, url_panel: `${url}/admin/`, url_caja: `${url}/pos/`, url_tienda: `${url}/`, anio: new Date().getFullYear(),
-          prueba: !!notaPrueba, nota_prueba: notaPrueba, dias_prueba: prueba.DIAS(), prueba_hasta: hasta || '' } })
-    : correo.enviar({ a: usuario.correo, asunto, html, texto, nombreRemitente: 'Katú POS' });
+  const m = sistema.armar({
+    titulo: `¡Bienvenido! ${empresa.nombre} ya está listo`, preheader: 'Crea tu contraseña y empieza a vender', saludo: reg.nombre.split(' ')[0],
+    parrafos: [`Tu negocio <b>${sistema.esc(empresa.nombre)}</b> ya está listo en <b>${sistema.esc(url.replace(/^https?:\/\//, ''))}</b>. Solo falta crear tu contraseña.`],
+    destacado: notaPrueba && sistema.esc(notaPrueba),
+    boton: { texto: 'Crear mi contraseña', url: activar },
+    nota: `El enlace vence en 72 horas. Tu usuario es <b>${sistema.esc(usuario.correo)}</b>.`,
+    enlaces: [['Tu panel', `${url}/admin/`], ['Tu POS', `${url}/pos/`], ['Tu tienda en línea', `${url}/`]],
+  });
   try {
-    const r = await envio;
-    console.log(`[correo] bienvenida enviada a ${usuario.correo}${plantilla ? ' (plantilla)' : ''} id=${r.id || '-'}`);
+    const r = await correo.enviar({ a: usuario.correo, asunto, ...m, nombreRemitente: 'Katú POS', datos: { tipo: 'bienvenida' } });
+    console.log(`[correo] bienvenida enviada a ${usuario.correo} id=${r.id || '-'}`);
     return { activar, enviado: true };
   } catch (e) {
     console.error(`[correo] bienvenida NO enviada a ${usuario.correo}: ${e.message}`);
@@ -263,13 +256,13 @@ async function correoPrueba(e, tipo) {
   const url = `${empresas.urlEmpresa(e.slug)}/admin/suscripcion.html`;
   const a = AVISOS[tipo](e.nombre, prueba.diasRestantes(e));
   const hasta = fechaLarga(e.suscripcion.pruebaHasta, e.zonaHoraria);
-  const texto = `Hola ${admin.nombre.split(' ')[0]}:\n\n${a.cuerpo}\n\n${tipo === 'fin' ? 'Terminó' : 'Termina'} el ${hasta}.\n\nElegir mi plan: ${url}\n\n— Equipo Katú POS`;
-  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#EEF2F7;font-family:Arial,Helvetica,sans-serif;color:#0B1729"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden">
-<tr><td style="background:linear-gradient(120deg,#05C3DD,#7C6CFF);padding:28px;color:#fff;font-size:24px;font-weight:bold">Katú POS</td></tr>
-<tr><td style="padding:30px;font-size:15px;line-height:1.6"><h1 style="margin:0 0 14px;font-size:22px">${limpio(a.titulo)}</h1><p style="margin:0 0 14px">Hola ${limpio(admin.nombre.split(' ')[0])}:</p><p style="margin:0 0 14px">${limpio(a.cuerpo)}</p><p style="margin:0 0 6px;color:#51637F;font-size:13px">${tipo === 'fin' ? 'Terminó' : 'Termina'} el ${limpio(hasta)}.</p>
-<p style="margin:22px 0"><a href="${url}" style="background:#0391A6;color:#fff;text-decoration:none;padding:14px 26px;border-radius:12px;font-weight:bold;display:inline-block">Elegir mi plan</a></p></td></tr></table></td></tr></table></body></html>`;
+  const m = sistema.armar({
+    color: tipo === 'fin' ? '#7C6CFF' : '#05C3DD', titulo: a.titulo, preheader: a.cuerpo.slice(0, 120), saludo: admin.nombre.split(' ')[0],
+    parrafos: [sistema.esc(a.cuerpo)], boton: { texto: 'Elegir mi plan', url },
+    nota: `${tipo === 'fin' ? 'Terminó' : 'Termina'} el ${sistema.esc(hasta)}.`,
+  });
   try {
-    await correo.enviar({ a: admin.correo, asunto: a.asunto, html, texto, nombreRemitente: 'Katú POS' });
+    await correo.enviar({ a: admin.correo, asunto: a.asunto, ...m, nombreRemitente: 'Katú POS', datos: { tipo: `prueba_${tipo}` } });
     return true;
   } catch (x) { console.error(`[correo] aviso de prueba ${tipo} NO enviado a ${admin.correo}: ${x.message}`); return false; }
 }

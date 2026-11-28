@@ -4,6 +4,7 @@ const NumeroWhatsapp = require('../../models/NumeroWhatsapp');
 const twilio = require('./twilio');
 const { urls } = require('./index');
 const correo = require('../correo/sendgrid');
+const sistema = require('../correo/sistema');
 const empresas = require('../empresas');
 const { ErrorApi } = require('../contexto');
 const { enPrueba } = require('../prueba');
@@ -128,14 +129,14 @@ async function correoListo(e, numero) {
   const admin = await Usuario.findOne({ empresa: e._id, rol: 'admin', estado: true }).sort({ createdAt: 1 }).lean();
   if (!admin) return;
   const url = `${empresas.urlEmpresa(e.slug)}/admin/whatsapp.html`;
-  const limpio = s => String(s ?? '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-  const texto = `Hola ${admin.nombre.split(' ')[0]}:\n\nEl WhatsApp de ${e.nombre} ya está listo: ${numero}.\n\nCompártelo con tus clientes: el asistente de IA los atiende, arma los pedidos con tu catálogo y te pasa las conversaciones que necesiten a una persona.\n\nTu bandeja de conversaciones: ${url}\n\n— Equipo Katú POS`;
-  const html = `<!doctype html><html lang="es"><body style="margin:0;background:#EEF2F7;font-family:Arial,Helvetica,sans-serif;color:#0B1729"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden">
-<tr><td style="background:linear-gradient(120deg,#25D366,#05C3DD);padding:28px;color:#fff;font-size:24px;font-weight:bold">Katú POS · WhatsApp</td></tr>
-<tr><td style="padding:30px;font-size:15px;line-height:1.6"><h1 style="margin:0 0 14px;font-size:22px">Tu WhatsApp ya está listo</h1><p style="margin:0 0 14px">Hola ${limpio(admin.nombre.split(' ')[0])}:</p><p style="margin:0 0 14px">El WhatsApp de <b>${limpio(e.nombre)}</b> ya recibe mensajes en el número:</p>
-<p style="margin:0 0 18px;font-size:26px;font-weight:bold;color:#0A8F63">${limpio(numero)}</p><p style="margin:0 0 14px">Compártelo con tus clientes: el asistente de IA los atiende, arma los pedidos con tu catálogo y te pasa las conversaciones que necesiten a una persona.</p>
-<p style="margin:22px 0"><a href="${url}" style="background:#0391A6;color:#fff;text-decoration:none;padding:14px 26px;border-radius:12px;font-weight:bold;display:inline-block">Ver mis conversaciones</a></p></td></tr></table></td></tr></table></body></html>`;
-  try { await correo.enviar({ a: admin.correo, asunto: `El WhatsApp de ${e.nombre} ya está listo`, html, texto, nombreRemitente: 'Katú POS' }); }
+  const m = sistema.armar({
+    color: '#16A34A', marca: 'Katú POS · WhatsApp', titulo: 'Tu WhatsApp ya está listo', preheader: `Tu número: ${numero}`, saludo: admin.nombre.split(' ')[0],
+    parrafos: [`El WhatsApp de <b>${sistema.esc(e.nombre)}</b> ya recibe mensajes en el número:`],
+    grande: sistema.esc(numero),
+    destacado: 'Compártelo con tus clientes: el asistente de IA los atiende, arma los pedidos con tu catálogo y te pasa las conversaciones que necesiten a una persona.',
+    boton: { texto: 'Ver mis conversaciones', url },
+  });
+  try { await correo.enviar({ a: admin.correo, asunto: `El WhatsApp de ${e.nombre} ya está listo`, ...m, nombreRemitente: 'Katú POS', datos: { tipo: 'whatsapp_listo' } }); }
   catch (x) { console.error(`[correo] WhatsApp listo NO enviado a ${admin.correo}: ${x.message}`); }
 }
 
@@ -205,9 +206,8 @@ async function revisar() {
 async function avisarEquipo(asunto, lineas) {
   const a = String(process.env.KATU_AVISOS_CORREO || process.env.KATU_ADMIN_EMAIL || '').trim();
   if (!a) return;
-  const texto = lineas.join('\n');
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#0B1729">${lineas.map(l => `<p style="margin:0 0 8px">${String(l).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</p>`).join('')}</div>`;
-  try { await correo.enviar({ a, asunto: `[Katú POS] ${asunto}`, html, texto, nombreRemitente: 'Katú POS' }); }
+  const m = sistema.armar({ color: '#0B1729', marca: 'Katú POS · Aviso interno', titulo: asunto, lista: lineas.map(l => sistema.esc(l)) });
+  try { await correo.enviar({ a, asunto: `[Katú POS] ${asunto}`, ...m, nombreRemitente: 'Katú POS', datos: { tipo: 'aviso_equipo' } }); }
   catch (x) { console.error('[correo] aviso al equipo NO enviado:', x.message); }
 }
 
