@@ -90,6 +90,28 @@
   const tel = document.querySelector('.telefono');
   if (tel) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { chat(); o.disconnect(); } }, { threshold: .3 }).observe(tel);
 
+  // ── Báscula: pesa, se estabiliza y pasa la línea a la venta ──
+  async function pesar() {
+    const b = document.querySelector('.bascula'), peso = $('basPeso'), est = $('basEstable'), linea = $('basLinea');
+    if (!b || !peso) return;
+    const kg = n => n.toFixed(3).replace('.', ',');
+    const PRECIO = 2.40, BASE = 0.77; // tomate $2.40/kg; la zanahoria ya está en la venta
+    const fin = n => { $('basKg2').textContent = `${kg(n)} kg`; $('basTot').textContent = `$${(n * PRECIO).toFixed(2)}`; $('basTotal').textContent = `$${(BASE + n * PRECIO).toFixed(2)}`; };
+    for (;;) {
+      const objetivo = [1.255, 0.875, 1.430, 0.990][Math.floor(Math.random() * 4)];
+      b.classList.add('vacia'); linea.classList.add('oculta'); est.classList.add('no'); peso.textContent = kg(0); $('basTotal').textContent = `$${BASE.toFixed(2)}`;
+      await dormir(900);
+      b.classList.remove('vacia');
+      for (let i = 0; i < 9; i++) { peso.textContent = kg(objetivo + (Math.random() - .5) * 0.06 * (9 - i) / 9 + (i < 3 ? 0.08 : 0)); await dormir(140); }
+      peso.textContent = kg(objetivo); est.classList.remove('no');
+      await dormir(600);
+      fin(objetivo); linea.classList.remove('oculta');
+      await dormir(4200);
+    }
+  }
+  const bas = document.querySelector('.bascula');
+  if (bas && !quieto) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { pesar(); o.disconnect(); } }, { threshold: .3 }).observe(bas);
+
   // ── Subdominio que se escribe solo ──
   (async function subdominio() {
     const u = $('url'); if (!u || quieto) return;
