@@ -180,7 +180,7 @@
     const ps = sinCodigo();
     const tarjeta = p => { const c = D.cats.get(p.categoria) || {}; return `<button data-p="${p._id}" style="--c:${esc(c.color || '#05C3DD')}">${p.imagenUrl ? `<img src="${esc(p.imagenUrl)}" alt="">` : `<i class="fa-solid ${esc(c.icono || 'fa-box')}"></i>`}${esc(p.nombre)}<small>${$$(p.precio)}${p.tipo === 'peso' ? ' / ' + esc(p.unidad) : ''}</small></button>`; };
     const w = ventana({ clase: 'xl', titulo: '<span>Productos sin código</span>', html: `<div class="c"><input class="in" id="bq" placeholder="Busca por nombre" autocomplete="off"><div class="ap-rejilla" id="rj">${ps.map(tarjeta).join('') || '<p class="nota">No hay productos sin código.</p>'}</div></div>` });
-    w.q('#bq').oninput = () => { const q = w.q('#bq').value.trim().toLowerCase(); w.q('#rj').innerHTML = ps.filter(p => p.nombre.toLowerCase().includes(q)).map(tarjeta).join('') || '<p class="nota">Sin resultados.</p>'; };
+    w.q('#bq').oninput = () => { const st = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), q = st(w.q('#bq').value.trim()); w.q('#rj').innerHTML = ps.filter(p => st(p.nombre).includes(q)).map(tarjeta).join('') || '<p class="nota">Sin resultados.</p>'; };
     w.q('#rj').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const p = idx.id.get(b.dataset.p); w.cerrar(); p.tipo === 'peso' ? pesar(p) : agregar(p); };
   }
   function pesar(p) {

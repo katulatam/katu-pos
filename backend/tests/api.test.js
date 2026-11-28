@@ -47,6 +47,8 @@ test.before(async () => {
 
   const { app } = require('../server');
   await require('../config/inicializar')();
+  // Nequi (KatuPay) está pendiente en producción; las pruebas del flujo QR lo activan aquí
+  await M('Pais').updateOne({ codigo: 'CO', 'mediosPago.codigo': 'qr_nequi' }, { $set: { 'mediosPago.$.estado': 'activo' } });
   await require('../seeds/demo.seed').sembrarDemo();
   await Promise.all(Object.values(mongoose.models).map(m => m.init()));
   servidor = await new Promise(r => { const s = app.listen(0, () => r(s)); });
@@ -1036,4 +1038,81 @@ test('usuarios: invitación por correo, restablecer contraseña y olvidé sin pl
     ok(await api('', 'POST', '/auth/crear-clave', { token: token(enviados[2]), password: 'PedroOtra33' }));
     ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroOtra33' }));
   } finally { sg.enviar = original; }
+});
+
+test('nombres: se ordenan al guardar, se buscan sin tildes y el script corrige los viejos', async () => {
+  const { ordenar } = require('../utils/texto');
+  assert.equal(ordenar('PAN DE QUESO'), 'Pan de queso');
+  assert.equal(ordenar('café molido x 500 GR'), 'Café molido x 500 gr');
+  assert.equal(ordenar('iPhone 15'), 'iPhone 15', 'mayúsculas a propósito se respetan');
+  assert.equal(ordenar('maria de los angeles', 'propio'), 'Maria de los Angeles');
+
+  // Al guardar por la API
+  const cat = ok(await api('admin', 'POST', '/categorias', { nombre: 'FRUTAS Y VERDURAS' }));
+  assert.equal(cat.nombre, 'Frutas y verduras');
+  const p = ok(await api('admin', 'POST', '/productos', { nombre: 'café de origen 500 GR', precio: 18000, categoria: cat._id }));
+  assert.equal(p.nombre, 'Café de origen 500 gr');
+  const p2 = ok(await api('admin', 'POST', '/productos', { nombre: 'iPad Funda', precio: 50000 }));
+  assert.equal(p2.nombre, 'iPad Funda');
+  const ed = ok(await api('admin', 'PUT', `/productos/${p2._id}`, { nombre: 'FUNDA PARA TABLET' }));
+  assert.equal(ed.nombre, 'Funda para tablet');
+
+  // Búsqueda sin tildes, en los dos sentidos
+  const busca = async q => (ok(await api('admin', 'GET', `/productos?q=${encodeURIComponent(q)}`)).items || []).map(x => x.nombre);
+  assert.ok((await busca('cafe de origen')).includes('Café de origen 500 gr'));
+  assert.ok((await busca('CAFÉ DE ORIGEN')).includes('Café de origen 500 gr'));
+
+  // Registros viejos guardados sin la regla (directo en la colección)
+  const e = await M('Empresa').findOne({ slug: 'orbita' }).lean();
+  const { insertedId } = await M('Producto').collection.insertOne({ empresa: e._id, nombre: 'LECHE ENTERA 1 LT', precio: 3000, activo: true, codigos: [], createdAt: new Date() });
+  const { revisar } = require('../scripts/ordenar-nombres');
+  const previa = await revisar({ empresa: 'orbita' });
+  const pr = previa.find(x => x.modelo === 'Producto');
+  assert.ok(pr.ejemplos.includes('LECHE ENTERA 1 LT  →  Leche entera 1 lt'));
+  assert.equal((await M('Producto').collection.findOne({ _id: insertedId })).nombre, 'LECHE ENTERA 1 LT', 'la vista previa no cambia nada');
+  await revisar({ empresa: 'orbita', aplicar: true });
+  const cor = await M('Producto').collection.findOne({ _id: insertedId });
+  assert.equal(cor.nombre, 'Leche entera 1 lt'); assert.equal(cor.nombreBusqueda, 'leche entera 1 lt');
+  assert.equal((await revisar({ empresa: 'orbita' })).find(x => x.modelo === 'Producto').registrosActualizados, 0, 'segunda pasada: nada pendiente');
+});
+
+test('medios de pago: efectivo, tarjeta (datáfono) y fiado; Nequi pendiente; pagos combinados', async () => {
+  const { PAISES } = require('../utils/paises');
+  assert.deepEqual(PAISES.CO.mediosPago.map(m => m.codigo), ['efectivo', 'datafono', 'qr_nequi', 'fiado']);
+  assert.equal(PAISES.CO.mediosPago.find(m => m.codigo === 'qr_nequi').estado, 'proximamente');
+  assert.deepEqual(PAISES.MX.mediosPago.map(m => m.codigo), ['efectivo', 'datafono', 'fiado']);
+
+  // Pendiente: no se ofrece en la caja
+  await M('Pais').updateOne({ codigo: 'CO', 'mediosPago.codigo': 'qr_nequi' }, { $set: { 'mediosPago.$.estado': 'proximamente' } });
+  require('../utils/contexto').limpiarCachePaises();
+  try {
+    const cajas = ok(await api('caja', 'GET', '/pos/cajas'));
+    const arr = ok(await api('caja', 'GET', '/pos/arranque/' + cajas[0]._id));
+    assert.ok(!arr.medios.some(m => m.codigo === 'qr_nequi'), 'Nequi pendiente no aparece en el POS');
+    assert.ok(arr.medios.some(m => m.codigo === 'datafono' && m.nombre === 'Tarjeta (datáfono)'));
+  } finally {
+    await M('Pais').updateOne({ codigo: 'CO', 'mediosPago.codigo': 'qr_nequi' }, { $set: { 'mediosPago.$.estado': 'activo' } });
+    require('../utils/contexto').limpiarCachePaises();
+  }
+
+  // Migración de países viejos: quita QR tarjeta y transferencia, renombra el datáfono y deja Nequi pendiente
+  await M('Pais').collection.insertOne({ codigo: 'ZZ', nombre: 'Prueba', versionMedios: 0, mediosPago: [{ codigo: 'efectivo', nombre: 'Efectivo', tipo: 'efectivo' }, { codigo: 'qr_tarjeta', nombre: 'QR Tarjeta', tipo: 'qr' }, { codigo: 'datafono', nombre: 'Datáfono', tipo: 'datafono' }, { codigo: 'transferencia', nombre: 'Transferencia', tipo: 'manual' }, { codigo: 'qr_nequi', nombre: 'QR Nequi', tipo: 'qr' }] });
+  await require('../config/inicializar')();
+  const zz = await M('Pais').findOne({ codigo: 'ZZ' }).lean();
+  assert.deepEqual(zz.mediosPago.map(m => [m.codigo, m.nombre, m.estado]), [['efectivo', 'Efectivo', 'activo'], ['datafono', 'Tarjeta (datáfono)', 'activo'], ['qr_nequi', 'Nequi', 'proximamente']]);
+  assert.equal(zz.versionMedios, 2);
+  await M('Pais').deleteOne({ codigo: 'ZZ' });
+
+  // Pago combinado: dos tarjetas distintas + efectivo en la misma venta
+  const caja1 = (ok(await api('caja', 'GET', '/pos/cajas')))[0]._id;
+  const abierto = ok(await api('caja', 'GET', '/pos/arranque/' + caja1)).turno;
+  ctx.co.t = abierto?._id || ok(await api('caja', 'POST', '/turnos', { caja: caja1, base: 100000 }))._id;
+  const p = ctx.co.p('Arroz');
+  const v = ok(await vender('co', 'caja', [{ producto: p._id, cantidad: 3 }], [
+    { medio: 'datafono', monto: 5000, referencia: 'AUT-111' }, { medio: 'datafono', monto: 5000, referencia: 'AUT-222' },
+    { medio: 'efectivo', monto: 3 * p.precio - 10000, recibido: 10000 },
+  ])).venta;
+  assert.equal(v.pagos.length, 3);
+  assert.deepEqual(v.pagos.filter(x => x.medio === 'datafono').map(x => x.referencia), ['AUT-111', 'AUT-222']);
+  no(await vender('co', 'caja', [{ producto: p._id, cantidad: 1 }], [{ medio: 'datafono', monto: 1000 }, { medio: 'efectivo', monto: 1000 }]), 409); // no cuadra
 });

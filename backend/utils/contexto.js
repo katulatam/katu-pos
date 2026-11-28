@@ -41,7 +41,7 @@ function mediosDe(empresa, pais, canal) {
   return (pais.mediosPago || []).map((m, i) => {
     const c = cfg.get(m.codigo);
     return { ...m, activo: c ? c.activo : true, canales: c && c.canales && c.canales.length ? c.canales : ['caja', 'domicilio', 'kiosco'], orden: c?.orden ?? i };
-  }).filter(m => !canal || (m.activo && m.canales.includes(canal) && (m.tipo !== 'fiado' || (empresa.modulos?.fiado && canal === 'caja'))))
+  }).filter(m => !canal || (m.activo && m.estado !== 'proximamente' && m.canales.includes(canal) && (m.tipo !== 'fiado' || (empresa.modulos?.fiado && canal === 'caja'))))
     .sort((a, b) => a.orden - b.orden);
 }
 

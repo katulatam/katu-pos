@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { nombreOrdenado } = require('../utils/texto');
 
 // `codigos` junta TODO lo que se puede escanear para llegar al producto (código
 // de barras propio y los de sus presentaciones). Único por empresa.
@@ -43,4 +44,6 @@ productoSchema.index({ empresa: 1, codigos: 1 }, { unique: true, partialFilterEx
 productoSchema.index({ empresa: 1, plu: 1 }, { unique: true, partialFilterExpression: { plu: { $gt: '' } } });
 productoSchema.index({ empresa: 1, activo: 1, nombre: 1 });
 
+// Nombre ordenado al guardar y nombreBusqueda (sin tildes) para buscar: utils/texto.js
+productoSchema.plugin(nombreOrdenado, { tipo: 'oracion' });
 module.exports = mongoose.model('Producto', productoSchema);

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { capitalizarNombre } = require('../utils/texto');
+const { capitalizarNombre, nombreOrdenado } = require('../utils/texto');
 
 // Cliente final de UNA empresa. Los tipos de documento salen del país.
 const clienteSchema = new mongoose.Schema({
@@ -37,4 +37,6 @@ clienteSchema.index({ empresa: 1, documento: 1 }, { unique: true, partialFilterE
 clienteSchema.index({ empresa: 1, cuenta: 1 }, { unique: true, partialFilterExpression: { cuenta: { $type: 'objectId' } } });
 clienteSchema.index({ empresa: 1, telefono: 1 });
 
+// Nombre ordenado al guardar y nombreBusqueda (sin tildes) para buscar: utils/texto.js
+clienteSchema.plugin(nombreOrdenado, { tipo: 'propio' });
 module.exports = mongoose.model('Cliente', clienteSchema);

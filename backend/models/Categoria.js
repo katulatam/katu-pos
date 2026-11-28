@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { nombreOrdenado } = require('../utils/texto');
 
 const categoriaSchema = new mongoose.Schema({
   empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
@@ -10,4 +11,6 @@ const categoriaSchema = new mongoose.Schema({
   activo:  { type: Boolean, default: true },
 }, { timestamps: true });
 
+// Nombre ordenado al guardar y nombreBusqueda (sin tildes) para buscar: utils/texto.js
+categoriaSchema.plugin(nombreOrdenado, { tipo: 'oracion' });
 module.exports = mongoose.model('Categoria', categoriaSchema);

@@ -126,7 +126,7 @@ exports.vistaCorreo = manejar(async req => {
 exports.productos = manejar(async req => {
   const q = String(req.query.q || '').trim();
   const rx = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
-  return require('../models/Producto').find({ empresa: req.empresa._id, activo: true, ...(rx && { $or: [{ nombre: rx }, { codigo: rx }] }) }).select('nombre precio imagenUrl codigo').sort({ nombre: 1 }).limit(20).lean();
+  return require('../models/Producto').find({ empresa: req.empresa._id, activo: true, ...(rx && { $or: [...require('../utils/texto').filtroNombre(q), { codigo: rx }] }) }).select('nombre precio imagenUrl codigo').sort({ nombre: 1 }).limit(20).lean();
 });
 
 // ── Promoción del día ──────────────────────────────────────────────────────

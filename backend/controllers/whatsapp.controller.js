@@ -14,6 +14,7 @@ const pedidos = require('../utils/pedidos');
 const { manejar, ErrorApi, mediosDe, impuestoDe } = require('../utils/contexto');
 
 const rx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { filtroNombre } = require('../utils/texto');
 const TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 const esId = v => /^[a-f\d]{24}$/i.test(String(v || ''));
 
@@ -142,7 +143,7 @@ exports.responder = manejar(async req => {
 exports.productos = manejar(async req => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) return [];
-  const ps = await Producto.find({ empresa: req.empresa._id, activo: true, enLinea: true, $or: [{ nombre: new RegExp(rx(q), 'i') }, { codigo: q }, { plu: q }] }).select('nombre precio tipo unidad impuesto imagenUrl manejaInventario').sort({ nombre: 1 }).limit(15).lean();
+  const ps = await Producto.find({ empresa: req.empresa._id, activo: true, enLinea: true, $or: [...filtroNombre(q), { codigo: q }, { plu: q }] }).select('nombre precio tipo unidad impuesto imagenUrl manejaInventario').sort({ nombre: 1 }).limit(15).lean();
   const ex = new Map((await Existencia.aggregate([{ $match: { empresa: req.empresa._id, producto: { $in: ps.map(p => p._id) } } }, { $group: { _id: '$producto', n: { $sum: { $subtract: ['$cantidad', '$reservado'] } } } }])).map(x => [String(x._id), x.n]));
   return ps.map(p => ({ _id: p._id, nombre: p.nombre, precio: p.precio, tipo: p.tipo, unidad: p.unidad, imagenUrl: p.imagenUrl, stock: p.manejaInventario ? (ex.get(String(p._id)) ?? 0) : null, ...impuestoDe(req.pais, p.impuesto) }));
 });

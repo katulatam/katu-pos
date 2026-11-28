@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const { capitalizarNombre } = require('../utils/texto');
+const { capitalizarNombre, nombreOrdenado } = require('../utils/texto');
 
 // Cuentas del personal.
 //  - super:        equipo Katú. Sin empresa: entra a cualquiera (header x-empresa).
@@ -37,4 +37,6 @@ usuarioSchema.pre('save', async function (next) {
 });
 usuarioSchema.methods.compararPassword = function (c) { return bcrypt.compare(String(c || ''), this.password); };
 
+// Nombre ordenado al guardar y nombreBusqueda (sin tildes) para buscar: utils/texto.js
+usuarioSchema.plugin(nombreOrdenado, { tipo: 'propio' });
 module.exports = mongoose.model('Usuario', usuarioSchema);

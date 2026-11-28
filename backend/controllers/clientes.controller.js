@@ -6,6 +6,7 @@ const gamificacion = require('../utils/gamificacion');
 const { manejar, ErrorApi } = require('../utils/contexto');
 
 const rx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { filtroNombre } = require('../utils/texto');
 const CAMPOS = ['nombre', 'tipoDocumento', 'documento', 'correo', 'telefono', 'cumple', 'aceptaDatos', 'activo'];
 
 function tomar(req) {
@@ -25,7 +26,7 @@ function tomar(req) {
 exports.listar = manejar(async req => {
   const { q, orden = 'nombre', pagina = 1 } = req.query;
   const f = { empresa: req.empresa._id };
-  if (q) f.$or = [{ nombre: new RegExp(rx(q), 'i') }, { documento: new RegExp('^' + rx(q)) }, { telefono: new RegExp(rx(q)) }];
+  if (q) f.$or = [...filtroNombre(q), { documento: new RegExp('^' + rx(q)) }, { telefono: new RegExp(rx(q)) }];
   const s = { nombre: { nombre: 1 }, puntos: { puntos: -1 }, compras: { totalComprado: -1 }, reciente: { ultimaCompra: -1 } }[orden] || { nombre: 1 };
   const [items, total] = await Promise.all([Cliente.find(f).sort(s).skip((Math.max(1, Number(pagina)) - 1) * 50).limit(50).lean(), Cliente.countDocuments(f)]);
   return { items: items.map(c => ({ ...c, nivel: gamificacion.nivelDe(req.empresa, c.xp).actual })), total };
@@ -41,7 +42,7 @@ exports.buscar = manejar(async req => {
     const { clienteDeCuenta } = require('../utils/pedidos');
     return [await clienteDeCuenta(req.empresa, cuenta)];
   }
-  return Cliente.find({ empresa: req.empresa._id, activo: true, $or: [{ nombre: new RegExp(rx(q), 'i') }, { documento: new RegExp('^' + rx(q)) }, { telefono: new RegExp(rx(q)) }] }).sort({ ultimaCompra: -1 }).limit(12).lean();
+  return Cliente.find({ empresa: req.empresa._id, activo: true, $or: [...filtroNombre(q), { documento: new RegExp('^' + rx(q)) }, { telefono: new RegExp(rx(q)) }] }).sort({ ultimaCompra: -1 }).limit(12).lean();
 });
 
 exports.crear = manejar(async (req, res) => { const c = await Cliente.create({ ...tomar(req), empresa: req.empresa._id }); res.status(201); return c; });

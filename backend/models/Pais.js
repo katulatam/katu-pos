@@ -20,7 +20,9 @@ const paisSchema = new mongoose.Schema({
   impuestoDefecto: { type: String, default: '' },
   tiposDocumento: [{ _id: false, codigo: String, nombre: String, empresa: Boolean }],
   consumidorFinal: { tipoDocumento: String, documento: String, nombre: String },
-  mediosPago: [{ _id: false, codigo: String, nombre: String, tipo: { type: String }, proveedor: String, icono: String }],
+  // estado 'proximamente': se ve en Admin pero no se ofrece en el POS, la tienda ni el autopago
+  mediosPago: [{ _id: false, codigo: String, nombre: String, tipo: { type: String }, proveedor: String, icono: String, estado: { type: String, enum: ['activo', 'proximamente'], default: 'activo' } }],
+  versionMedios: { type: Number, default: 0 }, // migraciones de la lista de medios (config/inicializar.js)
   facturacion: {
     proveedor:       { type: String, default: '' },    // '' = el país no emite facturación electrónica desde Katú
     // Decisión comercial de Katú: se activa a las empresas nuevas del país y se anuncia en la

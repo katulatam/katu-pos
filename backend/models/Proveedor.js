@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { capitalizarNombre } = require('../utils/texto');
+const { capitalizarNombre, nombreOrdenado } = require('../utils/texto');
 
 const proveedorSchema = new mongoose.Schema({
   empresa:   { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
@@ -12,4 +12,6 @@ const proveedorSchema = new mongoose.Schema({
   activo:    { type: Boolean, default: true },
 }, { timestamps: true });
 
+// Nombre ordenado al guardar y nombreBusqueda (sin tildes) para buscar: utils/texto.js
+proveedorSchema.plugin(nombreOrdenado, { tipo: 'propio' });
 module.exports = mongoose.model('Proveedor', proveedorSchema);

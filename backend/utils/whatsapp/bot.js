@@ -22,6 +22,7 @@ const NOMBRE_BOT = { nombre: 'Asistente de WhatsApp' };
 
 const activo = e => !!(e?.whatsapp?.bot?.activo && ia.disponible());
 const rx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { filtroNombre } = require('../texto');
 const r3 = n => Math.round(Number(n) * 1000) / 1000;
 
 const HERRAMIENTAS = [
@@ -86,7 +87,7 @@ async function ejecutar(nombre, args, cx) {
   switch (nombre) {
     case 'buscar_productos': {
       const q = String(args.consulta || '').trim(); if (q.length < 2) return { error: 'Escribe al menos 2 letras' };
-      const ps = await Producto.find({ empresa: empresa._id, activo: true, enLinea: true, nombre: new RegExp(rx(q), 'i') }).select('nombre precio tipo unidad manejaInventario').sort({ nombre: 1 }).limit(8).lean();
+      const ps = await Producto.find({ empresa: empresa._id, activo: true, enLinea: true, $or: filtroNombre(q) }).select('nombre precio tipo unidad manejaInventario').sort({ nombre: 1 }).limit(8).lean();
       const st = await stockDe(empresa, ps.map(p => p._id));
       return { resultados: ps.map(p => ({ producto_id: String(p._id), nombre: p.nombre, precio: Motor.dinero(p.precio, pais) + (p.tipo === 'peso' ? ` por ${p.unidad}` : ''), porPeso: p.tipo === 'peso', disponible: !p.manejaInventario || (st.get(String(p._id)) ?? 0) > 0 })) };
     }

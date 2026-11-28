@@ -9,6 +9,7 @@ const Motor = require('../../frontend/assets/js/motor');
 
 const CAMPOS = ['nombre', 'descripcion', 'categoria', 'marca', 'tipo', 'unidad', 'codigo', 'plu', 'precio', 'costo', 'impuesto', 'presentaciones', 'componentes', 'imagenUrl', 'manejaInventario', 'manejaVencimiento', 'minimo', 'proveedor', 'favorito', 'enLinea', 'activo'];
 const rx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { filtroNombre, buscable } = require('../utils/texto');
 
 async function validar(d, req, doc) {
   const dec = req.pais.decimales;
@@ -41,7 +42,7 @@ exports.listar = manejar(async req => {
   if (estado === 'activos') f.activo = true;
   if (estado === 'inactivos') f.activo = false;
   if (categoria) f.categoria = categoria;
-  if (q) f.$or = [{ nombre: new RegExp(rx(q), 'i') }, { codigos: String(q) }, { plu: String(q).padStart(5, '0') }, { marca: new RegExp(rx(q), 'i') }];
+  if (q) f.$or = [...filtroNombre(q), { codigos: String(q) }, { plu: String(q).padStart(5, '0') }, { marca: new RegExp(rx(q), 'i') }];
   const lim = Math.min(2000, Number(limite) || 50);
   const [items, total] = await Promise.all([
     Producto.find(f).sort({ nombre: 1 }).skip((Math.max(1, Number(pagina)) - 1) * lim).limit(lim).populate('categoria', 'nombre color icono').lean(),
@@ -91,7 +92,7 @@ exports.importar = manejar(async req => {
   const filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
   if (!filas.length) throw new ErrorApi('El archivo no tiene filas');
   if (filas.length > 10000) throw new ErrorApi('Máximo 10.000 filas por archivo');
-  const cats = new Map((await Categoria.find({ empresa: req.empresa._id }).lean()).map(c => [c.nombre.toLowerCase(), c._id]));
+  const cats = new Map((await Categoria.find({ empresa: req.empresa._id }).lean()).map(c => [buscable(c.nombre), c._id]));
   const r = { creados: 0, actualizados: 0, errores: [] };
   for (const [i, f] of filas.entries()) {
     try {
@@ -99,7 +100,7 @@ exports.importar = manejar(async req => {
       Object.entries(COLUMNAS).forEach(([k, col]) => { if (f[col] !== undefined && f[col] !== '') d[k] = ['precio', 'costo', 'minimo'].includes(k) ? Number(f[col]) : String(f[col]).trim(); });
       if (!d.nombre || !(d.precio >= 0)) throw new Error('Nombre y Precio son obligatorios');
       if (d.categoria) {
-        const k = d.categoria.toLowerCase();
+        const k = buscable(d.categoria);
         if (!cats.has(k)) cats.set(k, (await Categoria.create({ empresa: req.empresa._id, nombre: d.categoria }))._id);
         d.categoria = cats.get(k);
       }

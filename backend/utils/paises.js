@@ -6,11 +6,13 @@ const iva = (pct, nombre) => ({ codigo: `iva${pct}`, nombre: nombre || `IVA ${pc
 const excluido = (nombre = 'Excluido / exento') => ({ codigo: 'excluido', nombre, tipo: 'excluido', pct: 0 });
 
 const EFECTIVO = { codigo: 'efectivo', nombre: 'Efectivo', tipo: 'efectivo', icono: 'fa-money-bill-wave' };
-const DATAFONO = { codigo: 'datafono', nombre: 'Datáfono', tipo: 'datafono', icono: 'fa-credit-card' };
-const QR_TARJETA = { codigo: 'qr_tarjeta', nombre: 'QR Tarjeta', tipo: 'qr', proveedor: 'katupay_tarjeta', icono: 'fa-qrcode' };
-const TRANSFERENCIA = { codigo: 'transferencia', nombre: 'Transferencia', tipo: 'manual', icono: 'fa-building-columns' };
+// Tarjetas débito y crédito con el datáfono propio del comercio (se registra el código de autorización)
+const DATAFONO = { codigo: 'datafono', nombre: 'Tarjeta (datáfono)', tipo: 'datafono', icono: 'fa-credit-card' };
+// Nequi por QR con la cuenta de Katú (KatuPay). Próximamente: se activa en Admin → Países
+const NEQUI = { codigo: 'qr_nequi', nombre: 'Nequi', tipo: 'qr', proveedor: 'katupay_nequi', icono: 'fa-qrcode', estado: 'proximamente' };
 const FIADO = { codigo: 'fiado', nombre: 'Fiado', tipo: 'fiado', icono: 'fa-handshake' };
-const COMUNES = [EFECTIVO, QR_TARJETA, DATAFONO, TRANSFERENCIA, FIADO];
+// Una venta puede pagarse combinando medios (p. ej. dos tarjetas, o efectivo + tarjeta)
+const COMUNES = [EFECTIVO, DATAFONO, FIADO];
 
 const PAISES = {
   CO: {
@@ -25,7 +27,7 @@ const PAISES = {
       { codigo: '22', nombre: 'Cédula de extranjería' }, { codigo: '41', nombre: 'Pasaporte' },
     ],
     consumidorFinal: { tipoDocumento: '13', documento: '222222222222', nombre: 'Consumidor Final' },
-    mediosPago: [EFECTIVO, { codigo: 'qr_nequi', nombre: 'QR Nequi', tipo: 'qr', proveedor: 'katupay_nequi', icono: 'fa-qrcode' }, QR_TARJETA, DATAFONO, TRANSFERENCIA, FIADO],
+    mediosPago: [EFECTIVO, DATAFONO, NEQUI, FIADO],
     facturacion: { proveedor: 'alanube_co', ofrecida: true, nombreDocumento: 'Factura electrónica de venta', entidad: 'DIAN', codigoUnico: 'CUFE' },
   },
   MX: {
