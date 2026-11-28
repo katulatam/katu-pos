@@ -33,6 +33,7 @@
   const fo = document.getElementById('fo'), f = document.getElementById('f');
   document.getElementById('olv').onclick = () => { f.hidden = true; fo.hidden = false; co.value = c.value; co.focus(); };
   document.getElementById('vol').onclick = () => { fo.hidden = true; f.hidden = false; };
+  if (new URLSearchParams(location.search).get('olvide')) { f.hidden = true; fo.hidden = false; co.focus(); } // viene del POS o de domiciliarios
   fo.onsubmit = async ev => { ev.preventDefault(); await fetch('/api/v1/auth/olvide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ correo: co.value }) }).catch(() => {}); document.getElementById('ok').hidden = false; };
   document.getElementById('f').onsubmit = async ev => {
     ev.preventDefault(); e.hidden = true;

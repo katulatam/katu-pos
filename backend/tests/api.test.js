@@ -1001,3 +1001,40 @@ test('facturación: cada empresa usa su ambiente (producción por defecto, prueb
     delete process.env.ALANUBE_SANDBOX_URL; delete process.env.ALANUBE_SANDBOX_TOKEN;
   }
 });
+
+test('usuarios: invitación por correo, restablecer contraseña y olvidé sin plantilla', async () => {
+  const sg = require('../utils/correo/sendgrid');
+  const original = sg.enviar, enviados = [];
+  sg.enviar = async m => { enviados.push(m); return { id: 'x' }; };
+  const token = m => new URL(m.texto.match(/https?:\/\/\S+/)[0]).searchParams.get('t');
+  try {
+    // Crear sin contraseña: se invita sola y la contraseña no viaja en el correo
+    const u = ok(await api('admin', 'POST', '/usuarios', { nombre: 'Pedro Cajero', correo: 'pedro@orbita.demo', rol: 'cajero' }));
+    assert.equal(u.invitacion, 'enviada');
+    assert.equal(enviados.length, 1);
+    assert.match(enviados[0].asunto, /te invitó/); assert.equal(enviados[0].datos.tipo, 'invitacion');
+    assert.match(enviados[0].html, /Crear mi contraseña/); assert.doesNotMatch(enviados[0].texto, /password|contraseña:\s*\S{8,}/i);
+    no(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'Cualquiera1' }), 401);
+    ok(await api('', 'POST', '/auth/crear-clave', { token: token(enviados[0]), password: 'PedroClave1' }));
+    ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroClave1' }));
+
+    // Sin contraseña ni invitación: no se puede
+    no(await api('admin', 'POST', '/usuarios', { nombre: 'X', correo: 'x@orbita.demo', rol: 'cajero', invitar: false }), 400);
+
+    // Ya entró: el administrador le envía restablecer; la clave actual sigue sirviendo
+    no(await api('caja', 'POST', `/usuarios/${u._id}/enlace-clave`), 403);
+    const r = ok(await api('admin', 'POST', `/usuarios/${u._id}/enlace-clave`));
+    assert.equal(r.tipo, 'restablecer');
+    assert.match(enviados[1].asunto, /Restablece/);
+    ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroClave1' }));
+    ok(await api('', 'POST', '/auth/crear-clave', { token: token(enviados[1]), password: 'PedroNueva2' }));
+    ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroNueva2' }));
+
+    // Olvidé mi contraseña sin plantilla de SendGrid: usa el correo propio
+    delete process.env.SENDGRID_TEMPLATE_RECUPERAR;
+    ok(await api('', 'POST', '/auth/olvide', { correo: 'pedro@orbita.demo' }));
+    assert.equal(enviados[2].datos.tipo, 'olvide'); assert.match(enviados[2].texto, /2 horas/);
+    ok(await api('', 'POST', '/auth/crear-clave', { token: token(enviados[2]), password: 'PedroOtra33' }));
+    ok(await api('', 'POST', '/auth/login', { correo: 'pedro@orbita.demo', password: 'PedroOtra33' }));
+  } finally { sg.enviar = original; }
+});

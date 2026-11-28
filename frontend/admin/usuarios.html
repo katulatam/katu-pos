@@ -18,10 +18,25 @@
   if (!(await POS.listo)) return;
 
   const sedes = await datos('/sedes') || []; const RL = { admin: 'Administración', supervisor: 'Supervisión', cajero: 'Caja', bodega: 'Bodega', domiciliario: 'Domicilios', asesor: 'Asesor de WhatsApp' };
-  crud({ ruta: '/usuarios', titulo: 'Usuarios', sub: 'El PIN de supervisor autoriza descuentos y devoluciones en la caja.', nuevo: 'Nuevo usuario', borrar: false, buscar: true, icono: 'fa-user-gear',
+  const st = crud({ ruta: '/usuarios', titulo: 'Usuarios', sub: 'El PIN de supervisor autoriza descuentos y devoluciones en la caja.', nuevo: 'Nuevo usuario', borrar: false, buscar: true, icono: 'fa-user-gear',
     columnas: [{ t: 'Usuario', f: u => `<b>${esc(u.nombre)}</b><small>${esc(u.correo)}</small>` }, { t: 'Rol', f: u => `<span class="bd az">${RL[u.rol]}</span>` }, { t: 'Sede', f: u => esc(sedes.find(s => s._id === u.sede)?.nombre || 'Todas') }, { t: 'PIN', f: u => u.tienePin ? 'Sí' : '—' }, { t: 'Último ingreso', f: u => fecha(u.ultimoAcceso) }, { t: 'Estado', f: u => si(u.estado) }],
-    campos: f => [{ k: 'nombre', l: 'Nombre', req: 1 }, { k: 'correo', l: 'Correo', req: 1 }, { k: 'rol', l: 'Rol', t: 'lista', op: Object.entries(RL) }, { k: 'sede', l: 'Sede', t: 'lista', vacio: 'Todas', op: sedes.map(s => [s._id, s.nombre]) }, { k: 'password', l: f ? 'Contraseña (vacía = no cambia)' : 'Contraseña (mínimo 8)', t: 'clave', req: !f }, { k: 'pin', l: 'PIN (4 a 6 dígitos)', t: 'clave', si: o => ['admin', 'supervisor'].includes(o.rol) }, { k: 'telefono', l: 'Celular' }, { k: 'vehiculo', l: 'Vehículo y placa', si: o => o.rol === 'domiciliario' }, { k: 'estado', l: 'Activo', t: 'si', def: true }],
-    preparar: o => { if (!o.password) delete o.password; if (!o.pin) delete o.pin; return o; } }).cargar();
+    campos: f => [{ k: 'nombre', l: 'Nombre', req: 1 }, { k: 'correo', l: 'Correo', req: 1 }, { k: 'rol', l: 'Rol', t: 'lista', op: Object.entries(RL) }, { k: 'sede', l: 'Sede', t: 'lista', vacio: 'Todas', op: sedes.map(s => [s._id, s.nombre]) }, ...(f ? [] : [{ k: 'invitar', l: 'Enviar invitación por correo para que cree su contraseña', t: 'si', def: true, w: 12, ayuda: 'Le llega un enlace que vence en 72 horas. La contraseña nunca se envía por correo.' }]), { k: 'password', l: f ? 'Contraseña (vacía = no cambia)' : 'Contraseña (mínimo 8)', t: 'clave', req: !f, si: o => !!f || !o.invitar }, { k: 'pin', l: 'PIN (4 a 6 dígitos)', t: 'clave', si: o => ['admin', 'supervisor'].includes(o.rol) }, { k: 'telefono', l: 'Celular' }, { k: 'vehiculo', l: 'Vehículo y placa', si: o => o.rol === 'domiciliario' }, { k: 'estado', l: 'Activo', t: 'si', def: true }],
+    acciones: u => u.estado ? `<button class="ib" data-inv="${u._id}" aria-label="${u.ultimoAcceso ? 'Restablecer contraseña' : 'Reenviar invitación'}" title="${u.ultimoAcceso ? 'Enviar correo para restablecer la contraseña' : 'Reenviar invitación por correo'}"><i class="fa-solid ${u.ultimoAcceso ? 'fa-key' : 'fa-envelope'}"></i></button>` : '',
+    preparar: (o, f) => { if (!f && o.invitar) delete o.password; if (!o.password) delete o.password; if (!o.pin) delete o.pin; return o; } });
+  st.alGuardar = r => {
+    if (r.invitacion === 'enviada') toast(`Invitación enviada a ${r.correo}`);
+    else if (r.invitacion === 'error') toast(`Usuario creado, pero no se pudo enviar la invitación: ${r.errorInvitacion}. Puedes reenviarla con el sobre.`, 'mal');
+  };
+  // Sobre: reenviar invitación (nunca ha entrado). Llave: restablecer contraseña (ya entró).
+  $('crT').addEventListener('click', async e => {
+    const b = e.target.closest('[data-inv]'); if (!b) return;
+    e.stopPropagation();
+    const nuevo = b.querySelector('.fa-envelope');
+    if (!await confirmar(nuevo ? 'Reenviar invitación' : 'Restablecer contraseña', nuevo ? 'Le llegará un enlace nuevo para crear su contraseña. El enlace anterior deja de servir.' : 'Le llegará un correo con un enlace (vence en 24 horas) para crear una contraseña nueva. Su contraseña actual sigue funcionando hasta que la cambie.', 'Enviar')) return;
+    const r = await datos(`/usuarios/${b.dataset.inv}/enlace-clave`, 'POST');
+    if (r) toast(r.tipo === 'invitacion' ? `Invitación enviada a ${r.correo}` : `Correo para restablecer la contraseña enviado a ${r.correo}`);
+  });
+  st.cargar();
 })();
 </script>
 </body>
