@@ -88,23 +88,28 @@
       let x;
       if (c.t === 'lista') x = `<select class="in" id="${id}">${c.vacio !== undefined ? `<option value="">${esc(c.vacio)}</option>` : ''}${opciones(c.op, v)}</select>`;
       else if (c.t === 'multi') x = `<select class="in" id="${id}" multiple>${opciones(c.op, v || [])}</select>`;
+      else if (c.t === 'iconos') x = `<div class="iconos" id="${id}" role="radiogroup" aria-label="${esc(c.l)}">${(!v || (c.op || []).some(o => (Array.isArray(o) ? o[0] : o) === v) ? c.op || [] : [[v, 'Actual'], ...c.op]).map(o => { const [k, n] = Array.isArray(o) ? o : [o, o]; return `<button type="button" class="ico-op ${k === v ? 'on' : ''}" data-v="${esc(k)}" title="${esc(n)}" aria-label="${esc(n)}"><i class="fa-solid ${esc(k)}"></i></button>`; }).join('')}</div>`;
       else if (c.t === 'area') x = `<textarea class="in" id="${id}">${esc(v)}</textarea>`;
       else if (c.t === 'dias') x = `<div class="chips" id="${id}">${DIAS.map((d, n) => `<button type="button" class="chip ${(v || []).includes(n) ? 'on' : ''}" data-d="${n}">${d}</button>`).join('')}</div>`;
       else x = `<input class="in" id="${id}" type="${{ numero: 'number', dinero: 'number', color: 'color', clave: 'password', fecha: 'date', hora: 'time' }[c.t] || 'text'}" ${c.t === 'dinero' ? `step="${c.paso || 'any'}" min="0"` : c.t === 'numero' ? `step="${c.paso || 'any'}"` : ''} value="${esc(c.t === 'color' && !v ? '#05C3DD' : v)}" ${c.t === 'clave' ? 'autocomplete="new-password"' : ''} placeholder="${esc(c.ph || '')}">`;
       return `<div class="f ${w}" data-c="${i}"><label for="${id}">${esc(c.l)}${c.t === 'dinero' ? ` (${simbolo()})` : ''}</label>${x}${c.ayuda ? `<small>${esc(c.ayuda)}</small>` : ''}</div>`;
     }).join('');
     cont.querySelectorAll('.chip').forEach(b => { b.onclick = () => b.classList.toggle('on'); });
+    // Íconos: se elige uno; con colorDe se pintan del color de ese campo
+    cont.querySelectorAll('.iconos').forEach(g => { g.onclick = e => { const b = e.target.closest('.ico-op'); if (!b) return; g.querySelectorAll('.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); g.dispatchEvent(new Event('change', { bubbles: true })); }; });
+    const pintarIconos = () => campos.forEach((c, i) => { if (c.t !== 'iconos' || !c.colorDe) return; const g = cont.querySelector('#c_' + i), col = cont.querySelector('#c_' + campos.findIndex(x => x.k === c.colorDe)); if (g && col) g.style.setProperty('--ic', col.value); });
     const valor = i => {
       const c = campos[i], e = cont.querySelector('#c_' + i); if (!e) return undefined;
       if (c.t === 'si') return e.checked;
       if (c.t === 'dias') return [...e.querySelectorAll('.on')].map(b => Number(b.dataset.d));
+      if (c.t === 'iconos') return e.querySelector('.on')?.dataset.v || '';
       if (c.t === 'multi') return [...e.selectedOptions].map(o => o.value);
       if (c.t === 'numero' || c.t === 'dinero') return e.value === '' ? (c.nulo ? '' : 0) : Number(e.value);
       return e.value.trim();
     };
     const tomar = () => { const o = {}; campos.forEach((c, i) => { if (c.k) poner(o, c.k, valor(i)); }); return o; };
     const ver = () => { const o = tomar(); campos.forEach((c, i) => { if (c.si) cont.querySelector(`[data-c="${i}"]`).hidden = !c.si(o); }); };
-    cont.addEventListener('input', ver); cont.addEventListener('change', ver); ver();
+    cont.addEventListener('input', () => { ver(); pintarIconos(); }); cont.addEventListener('change', ver); ver(); pintarIconos();
     const campo = k => cont.querySelector('#c_' + campos.findIndex(c => c.k === k));
     return { tomar, campo, ver, validar() { const o = tomar(); for (const c of campos) if (c.req && (!c.si || c.si(o)) && (leer(o, c.k) === '' || leer(o, c.k) == null)) { toast(`Falta: ${c.l}`, 'mal'); return null; } return o; } };
   }

@@ -17,10 +17,18 @@
 (async function () {
   if (!(await POS.listo)) return;
 
-  const IC = ['fa-box', 'fa-bottle-water', 'fa-carrot', 'fa-apple-whole', 'fa-cheese', 'fa-bread-slice', 'fa-cookie-bite', 'fa-jar', 'fa-soap', 'fa-drumstick-bite', 'fa-fish', 'fa-ice-cream', 'fa-wine-bottle', 'fa-mug-hot', 'fa-baby', 'fa-paw', 'fa-pills', 'fa-pen', 'fa-shirt', 'fa-plug', 'fa-lightbulb', 'fa-smoking', 'fa-candy-cane', 'fa-egg', 'fa-lemon', 'fa-pump-soap', 'fa-gift', 'fa-star'];
+  // [ícono, nombre en español]: se ven en una cuadrícula con el color de la categoría
+  const IC = [['fa-box', 'General'], ['fa-basket-shopping', 'Mercado'], ['fa-bottle-water', 'Bebidas'], ['fa-glass-water', 'Agua'], ['fa-wine-bottle', 'Licores'], ['fa-beer-mug-empty', 'Cerveza'], ['fa-mug-hot', 'Café y té'], ['fa-mug-saucer', 'Cafetería'],
+    ['fa-carrot', 'Verduras'], ['fa-apple-whole', 'Frutas'], ['fa-lemon', 'Cítricos'], ['fa-pepper-hot', 'Condimentos'], ['fa-seedling', 'Orgánicos'], ['fa-leaf', 'Hierbas'], ['fa-wheat-awn', 'Granos'], ['fa-bowl-rice', 'Arroz'],
+    ['fa-cheese', 'Lácteos'], ['fa-egg', 'Huevos'], ['fa-bread-slice', 'Panadería'], ['fa-cookie-bite', 'Galletas'], ['fa-candy-cane', 'Dulces'], ['fa-ice-cream', 'Helados'], ['fa-snowflake', 'Congelados'], ['fa-jar', 'Enlatados'],
+    ['fa-drumstick-bite', 'Pollo'], ['fa-bacon', 'Carnes frías'], ['fa-fish', 'Pescado'], ['fa-hotdog', 'Comidas rápidas'], ['fa-burger', 'Hamburguesas'], ['fa-pizza-slice', 'Pizza'],
+    ['fa-soap', 'Aseo'], ['fa-pump-soap', 'Cuidado personal'], ['fa-spray-can-sparkles', 'Limpieza'], ['fa-toilet-paper', 'Papel higiénico'], ['fa-tooth', 'Higiene oral'], ['fa-pills', 'Droguería'],
+    ['fa-baby', 'Bebés'], ['fa-baby-carriage', 'Infantil'], ['fa-paw', 'Mascotas'], ['fa-bone', 'Comida mascotas'], ['fa-smoking', 'Cigarrillos'],
+    ['fa-pen', 'Papelería'], ['fa-shirt', 'Ropa'], ['fa-plug', 'Eléctricos'], ['fa-lightbulb', 'Iluminación'], ['fa-screwdriver-wrench', 'Ferretería'], ['fa-mobile-screen', 'Recargas'], ['fa-house', 'Hogar'],
+    ['fa-ticket', 'Servicios'], ['fa-gift', 'Regalos'], ['fa-star', 'Destacados']];
   crud({ ruta: '/categorias', titulo: 'Categorías', sub: 'Organizan el riel de la caja y la tienda en línea.', nuevo: 'Nueva categoría', icono: 'fa-layer-group',
     columnas: [{ t: 'Categoría', f: c => `<b><i class="fa-solid ${esc(c.icono)}" style="color:${esc(c.color)};width:26px"></i>${esc(c.nombre)}</b>` }, { t: 'Orden', n: 1, f: c => c.orden }, { t: 'En línea', f: c => si(c.enLinea, 'Visible', 'Oculta') }, { t: 'Estado', f: c => si(c.activo, 'Activa', 'Inactiva') }],
-    campos: [{ k: 'nombre', l: 'Nombre', req: 1 }, { k: 'icono', l: 'Ícono', t: 'lista', op: IC.map(i => [i, i.replace('fa-', '').replace(/-/g, ' ')]) }, { k: 'color', l: 'Color', t: 'color' }, { k: 'orden', l: 'Orden', t: 'numero', def: 0 }, { k: 'enLinea', l: 'Mostrar en la tienda en línea', t: 'si', def: true }, { k: 'activo', l: 'Activa', t: 'si', def: true }] }).cargar();
+    campos: [{ k: 'nombre', l: 'Nombre', req: 1 }, { k: 'color', l: 'Color', t: 'color' }, { k: 'icono', l: 'Ícono', t: 'iconos', op: IC, colorDe: 'color', def: 'fa-box', w: 12 }, { k: 'orden', l: 'Orden', t: 'numero', def: 0 }, { k: 'enLinea', l: 'Mostrar en la tienda en línea', t: 'si', def: true }, { k: 'activo', l: 'Activa', t: 'si', def: true }] }).cargar();
 })();
 </script>
 </body>
