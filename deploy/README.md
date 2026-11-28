@@ -189,6 +189,17 @@ En Portainer, para **app1 y luego app2**: Stacks → Add stack → **Repository*
 | Pago al día | Se reactiva sola |
 | Cancelación | La empresa se suspende; los datos se conservan |
 
+### Facturación electrónica (Alanube): producción y pruebas
+
+Cada empresa factura en uno de dos ambientes, y cada uno es una cuenta distinta de Alanube:
+
+| Ambiente | Variables | Quién lo usa |
+|---|---|---|
+| Producción (por defecto) | `ALANUBE_API_URL` = `https://api.alegra.com/e-provider/col/v1` y `ALANUBE_TOKEN` (token de producción) | Todos los comercios que se registran |
+| Pruebas (sandbox) | `ALANUBE_SANDBOX_URL` = `https://sandbox-api.alegra.com/e-provider/col/v1` y `ALANUBE_SANDBOX_TOKEN` | Solo las empresas marcadas así, como democo |
+
+Para pasar una empresa a pruebas: entra a su panel como Katú → **Facturación** → tarjeta *Emisor (solo Katú)* → **Ambiente: Pruebas** → Guardar. Al cambiar de ambiente se desvincula el emisor y la facturación queda inactiva: vincula (o crea) el emisor en la cuenta del nuevo ambiente, revisa la resolución, registra el webhook y vuelve a activarla.
+
 ## 8. Lista de verificación al lanzar
 
 - [ ] `https://www.katupos.com` muestra la landing y los planes cargan.

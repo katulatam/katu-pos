@@ -112,6 +112,9 @@ const empresaSchema = new mongoose.Schema({
   // (utils/facturacion/*). Nunca se guardan tokens: van en el .env del servidor.
   facturacion: {
     activa:                  { type: Boolean, default: false },
+    // produccion: documentos reales ante la autoridad fiscal. pruebas: sandbox del
+    // proveedor (demos como democo). Cada ambiente es una cuenta distinta del proveedor.
+    ambiente:                { type: String, enum: ['produccion', 'pruebas'], default: 'produccion' },
     facturarConsumidorFinal: { type: Boolean, default: true },
     empresaProveedorId:      { type: String, default: '' },
     idFiscal:                { type: String, default: '' },

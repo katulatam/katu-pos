@@ -17,7 +17,7 @@ exports.estado = manejar(async req => {
   const p = facturacion.proveedorDe(req.pais), f = e.facturacion || {}, r = f.resolucion || {};
   const usados = r.hasta ? Math.round((f.siguienteNumero - r.desde) * 100 / (r.hasta - r.desde + 1)) : 0;
   return {
-    paisDisponible: !!p, servidorListo: !!p?.disponible(), enPrueba: require('../utils/prueba').enPrueba(e), sandbox: !!p?.config?.().sandbox, activa: !!f.activa, vinculada: !!f.empresaProveedorId,
+    paisDisponible: !!p, servidorListo: !!p?.disponible(e), enPrueba: require('../utils/prueba').enPrueba(e), ambiente: f.ambiente || 'produccion', sandbox: !!p?.config?.(e).sandbox, activa: !!f.activa, vinculada: !!f.empresaProveedorId,
     idFiscal: f.idFiscal, razonSocial: f.razonSocial, estadoHabilitacion: f.estadoHabilitacion, facturarConsumidorFinal: f.facturarConsumidorFinal !== false,
     resolucion: r.numero ? { numero: r.numero, prefijo: r.prefijo, desde: r.desde, hasta: r.hasta, fechaInicio: r.fechaInicio, fechaFin: r.fechaFin, claveConfigurada: !!r.claveTecnica } : null,
     siguienteNumero: f.siguienteNumero, porcentajeUsado: usados, prefijoNotaCredito: f.prefijoNotaCredito, siguienteNotaCredito: f.siguienteNotaCredito,
@@ -50,19 +50,28 @@ exports.guardarResolucion = manejar(async req => {
 exports.resoluciones = manejar(req => prov(req).resoluciones(req.empresa));
 
 // ── Exclusivo Katú ────────────────────────────────────────────────────────
+// Cambiar de ambiente (produccion | pruebas) cambia de cuenta en el proveedor: el
+// emisor vinculado no existe en la otra, así que se desvincula y se apaga.
 exports.activar = manejar(async req => {
   prov(req);
   const e = await Empresa.findById(req.empresa._id).lean();
+  const antes = e.facturacion?.ambiente || 'produccion';
+  const ambiente = req.body.ambiente === undefined ? antes : req.body.ambiente;
+  if (!['produccion', 'pruebas'].includes(ambiente)) throw new ErrorApi('Ambiente no válido');
+  if (ambiente !== antes) {
+    await Empresa.updateOne({ _id: e._id }, { 'facturacion.ambiente': ambiente, 'facturacion.activa': false, 'facturacion.empresaProveedorId': '', 'facturacion.estadoHabilitacion': '', 'facturacion.webhookSecreto': '' });
+    return { activa: false, ambiente, desvinculada: !!e.facturacion?.empresaProveedorId };
+  }
   if (req.body.activa && !e.facturacion?.empresaProveedorId) throw new ErrorApi('Primero crea o vincula el emisor');
   await Empresa.updateOne({ _id: e._id }, { 'facturacion.activa': !!req.body.activa, ...(req.body.prefijoNotaCredito && { 'facturacion.prefijoNotaCredito': String(req.body.prefijoNotaCredito).toUpperCase() }), ...(Number(req.body.siguienteNotaCredito) > 0 && { 'facturacion.siguienteNotaCredito': Number(req.body.siguienteNotaCredito) }) });
-  return { activa: !!req.body.activa };
+  return { activa: !!req.body.activa, ambiente };
 });
-exports.emisores = manejar(req => prov(req).listarEmpresas());
+exports.emisores = manejar(req => prov(req).listarEmpresas(req.empresa));
 exports.vincular = manejar(req => prov(req).vincular(req.empresa, String(req.body.id || '')));
 exports.crearEmisor = manejar(req => prov(req).crearEmpresa(req.empresa, req.body));
 exports.estadoEmisor = manejar(req => prov(req).estadoEmpresa(req.empresa));
 exports.habilitar = manejar(req => prov(req).habilitar(req.empresa, req.body.testSetId));
-exports.tabla = manejar(req => prov(req).tabla(req.params.tabla));
+exports.tabla = manejar(req => prov(req).tabla(req.params.tabla, req.empresa));
 exports.registrarWebhook = manejar(async req => {
   const base = String(process.env.PUBLIC_URL || '').replace(/\/+$/, '');
   if (!/^https:\/\//.test(base)) throw new ErrorApi('Define PUBLIC_URL (https) en el servidor');

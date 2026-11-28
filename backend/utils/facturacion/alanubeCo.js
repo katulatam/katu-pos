@@ -21,12 +21,19 @@ const UNIDAD = { und: '94', kg: 'KGM', lt: 'LTR', m: 'MTR' };
 const TRIBUTO = { iva: '01', inc: '04' };
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
-function config() {
-  const token = String(process.env.ALANUBE_TOKEN || '').trim();
-  const url = (String(process.env.ALANUBE_API_URL || '').trim() || URL_PRODUCCION).replace(/\/+$/, '');
-  return { token, url, sandbox: url === URL_SANDBOX };
+// Dos ambientes, cada uno con su propia cuenta y token del proveedor:
+//  - produccion (por defecto): ALANUBE_TOKEN + ALANUBE_API_URL (vacía = producción)
+//  - pruebas (Empresa.facturacion.ambiente = 'pruebas', p. ej. democo):
+//    ALANUBE_SANDBOX_TOKEN + ALANUBE_SANDBOX_URL (vacía = sandbox)
+const limpia = u => String(u || '').trim().replace(/\/+$/, '');
+const ambienteDe = x => (typeof x === 'string' ? x : x?.facturacion?.ambiente) === 'pruebas' ? 'pruebas' : 'produccion';
+function config(x) {
+  const pruebas = ambienteDe(x) === 'pruebas';
+  const token = String((pruebas ? process.env.ALANUBE_SANDBOX_TOKEN : process.env.ALANUBE_TOKEN) || '').trim();
+  const url = pruebas ? limpia(process.env.ALANUBE_SANDBOX_URL) || URL_SANDBOX : limpia(process.env.ALANUBE_API_URL) || URL_PRODUCCION;
+  return { token, url, ambiente: pruebas ? 'pruebas' : 'produccion', sandbox: pruebas || url === URL_SANDBOX };
 }
-const disponible = () => !!config().token;
+const disponible = x => !!config(x).token;
 
 class ErrorProveedor extends Error {
   // definitivo = rechazó la petición (4xx): no se emitió nada y hace falta llave nueva
@@ -40,9 +47,10 @@ const mensaje = data => {
   return data?.message || (data ? JSON.stringify(data).slice(0, 400) : '');
 };
 
-async function llamar(metodo, ruta, body, llave) {
-  const { token, url } = config();
-  if (!token) throw new ErrorProveedor('La facturación electrónica no está configurada en el servidor');
+// x: la empresa (o el nombre del ambiente) que define a qué cuenta del proveedor se llama
+async function llamar(x, metodo, ruta, body, llave) {
+  const { token, url, ambiente } = config(x);
+  if (!token) throw new ErrorProveedor(`La facturación electrónica no está configurada en el servidor (ambiente de ${ambiente})`);
   try {
     const { data } = await axios({ method: metodo, url: url + ruta, data: body, timeout: 60000, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(llave && { 'Idempotency-Key': llave }) } });
     return data;
@@ -141,7 +149,7 @@ async function emitir(venta, empresa) {
   };
   const liberar = usado => Venta.updateOne({ _id: venta._id }, { 'documento.llave': '', ...(usado && { 'documento.numeroReservado': null }) });
   let r;
-  try { r = resultado((await llamar('post', '/invoices', body, llave))?.invoice); }
+  try { r = resultado((await llamar(empresa, 'post', '/invoices', body, llave))?.invoice); }
   catch (e) { if (e.definitivo) await liberar(numeroYaUsado(e.message)); throw e; }
   if (r.estado === 'rechazada') { await liberar(r.numeroUsado); r.idProveedor = ''; }
   return r;
@@ -154,7 +162,7 @@ async function notaCredito(dev, venta, empresa) {
     return linea({ codigo: it.codigo || it.producto, nombre: it.nombre, cantidad: d.cantidad, unidad: it.unidad, total: d.total, base, impuesto: d.total - base, tipo: it.impuestoTipo, pct: it.impuestoPct });
   }).filter(i => i.total > 0);
   if (dev.tipo === 'total' && venta.domicilio > 0) items.push(linea({ codigo: 'DOMICILIO', nombre: 'Servicio de domicilio', cantidad: 1, unidad: 'und', total: venta.domicilio, base: venta.domicilio, impuesto: 0, tipo: 'excluido' }));
-  const original = (await llamar('get', `/invoices/${venta.documento.idProveedor}`))?.invoice;
+  const original = (await llamar(empresa, 'get', `/invoices/${venta.documento.idProveedor}`))?.invoice;
   if (!original?.cufe) throw new ErrorProveedor('La factura original aún no tiene código de validación');
   let { numeroReservado: numero, llave } = dev.documento;
   if (!numero) {
@@ -171,23 +179,23 @@ async function notaCredito(dev, venta, empresa) {
   };
   const liberar = usado => Devolucion.updateOne({ _id: dev._id }, { 'documento.llave': '', ...(usado && { 'documento.numeroReservado': null }) });
   let r;
-  try { r = resultado((await llamar('post', '/credit-notes', body, llave))?.creditNote); }
+  try { r = resultado((await llamar(empresa, 'post', '/credit-notes', body, llave))?.creditNote); }
   catch (e) { if (e.definitivo) await liberar(numeroYaUsado(e.message)); throw e; }
   if (r.estado === 'rechazada') { await liberar(r.numeroUsado); throw new ErrorProveedor(r.error, { definitivo: true }); }
   return r;
 }
 
-const consultar = async id => { const d = await llamar('get', `/invoices/${id}`); return resultado(d?.invoice || d); };
-const consultarNota = async id => { const d = await llamar('get', `/credit-notes/${id}`); return resultado(d?.creditNote || d); };
+const consultar = async (id, x) => { const d = await llamar(x, 'get', `/invoices/${id}`); return resultado(d?.invoice || d); };
+const consultarNota = async (id, x) => { const d = await llamar(x, 'get', `/credit-notes/${id}`); return resultado(d?.creditNote || d); };
 
 // ── Alta y habilitación (exclusivo de Katú) ────────────────────────────────
 const resumen = e => ({ id: e.id, nombre: e.name, idFiscal: e.identification, dv: e.dv, habilitada: e.governmentStatus?.invoices === 'AUTHORIZED', estado: e.governmentStatus?.invoices || '', webhook: e.webhooks?.invoices?.emissionFinished?.status === 'active' });
 const guardarEmpresa = (empresaId, e) => Empresa.updateOne({ _id: empresaId }, { 'facturacion.empresaProveedorId': e.id, 'facturacion.idFiscal': e.identification || '', 'facturacion.razonSocial': e.name || '', 'facturacion.estadoHabilitacion': e.governmentStatus?.invoices || '' });
 
-const listarEmpresas = async () => ((await llamar('get', '/companies?limit=30'))?.companies || []).map(resumen);
+const listarEmpresas = async empresa => ((await llamar(empresa, 'get', '/companies?limit=30'))?.companies || []).map(resumen);
 async function vincular(empresa, id) {
   if (await Empresa.exists({ _id: { $ne: empresa._id }, 'facturacion.empresaProveedorId': id })) throw new ErrorProveedor('Ese emisor ya está vinculado a otra empresa', { definitivo: true });
-  const e = (await llamar('get', `/companies/${encodeURIComponent(id)}`))?.company;
+  const e = (await llamar(empresa, 'get', `/companies/${encodeURIComponent(id)}`))?.company;
   if (!e) throw new ErrorProveedor('El emisor no existe', { definitivo: true });
   await guardarEmpresa(empresa._id, e);
   return resumen(e);
@@ -197,7 +205,7 @@ async function crearEmpresa(empresa, d) {
   const nit = String(d.idFiscal || '').split('-')[0].replace(/\D/g, '');
   if (!nit || !d.nombre || !d.correo || !d.direccion || !d.ciudad || !d.departamento) throw new ErrorProveedor('NIT, razón social, correo, dirección, departamento y ciudad son obligatorios', { definitivo: true });
   const natural = d.tipoPersona === 'natural';
-  const e = (await llamar('post', '/companies', {
+  const e = (await llamar(empresa, 'post', '/companies', {
     name: d.nombre, ...(d.nombreComercial && { tradeName: d.nombreComercial }), identification: nit, dv: String(d.dv || '').trim() || calcularDV(nit),
     type: 'associated', useAlegraCertificate: true, notificationByEmail: { enabled: true },
     organizationType: natural ? 2 : 1, identificationType: natural ? '13' : '31', regimeCode: d.regimen || 'R-99-PN', taxCode: { id: d.tributo || '01' },
@@ -209,7 +217,7 @@ async function crearEmpresa(empresa, d) {
 }
 async function estadoEmpresa(empresa) {
   if (!empresa.facturacion?.empresaProveedorId) return null;
-  const e = (await llamar('get', `/companies/${empresa.facturacion.empresaProveedorId}`))?.company;
+  const e = (await llamar(empresa, 'get', `/companies/${empresa.facturacion.empresaProveedorId}`))?.company;
   if (!e) return null;
   await guardarEmpresa(empresa._id, e);
   return resumen(e);
@@ -217,27 +225,28 @@ async function estadoEmpresa(empresa) {
 async function habilitar(empresa, testSetId) {
   if (!empresa.facturacion?.empresaProveedorId) throw new ErrorProveedor('Primero crea o vincula el emisor', { definitivo: true });
   let s;
-  try { s = (await llamar('post', '/test-sets', { company: { id: empresa.facturacion.empresaProveedorId }, type: 'invoices', governmentId: String(testSetId || '').trim() }))?.testSet; }
+  try { s = (await llamar(empresa, 'post', '/test-sets', { company: { id: empresa.facturacion.empresaProveedorId }, type: 'invoices', governmentId: String(testSetId || '').trim() }))?.testSet; }
   catch (e) { if (!/AEP4001/.test(e.message)) throw e; s = { status: 'IN_PROCESS' }; } // ya enviado: sigue en validación
   return { estado: s?.status || '', errores: (s?.errors || []).map(x => x.message || JSON.stringify(x)), empresa: await estadoEmpresa(empresa) };
 }
 async function resoluciones(empresa) {
   if (!empresa.facturacion?.idFiscal) throw new ErrorProveedor('La facturación electrónica aún no está activa para tu empresa', { definitivo: true });
-  try { return (await llamar('get', `/resolutions/${empresa.facturacion.idFiscal}`))?.resolutions || []; }
+  try { return (await llamar(empresa, 'get', `/resolutions/${empresa.facturacion.idFiscal}`))?.resolutions || []; }
   catch (e) { if (/AEP9006/.test(e.message)) throw new ErrorProveedor('La consulta de resoluciones solo existe en producción: digítala a mano', { definitivo: true }); throw e; }
 }
 async function registrarWebhook(empresa, url) {
   const e = await Empresa.findById(empresa._id).select('+facturacion.webhookSecreto').lean();
   const secreto = e.facturacion.webhookSecreto || crypto.randomBytes(24).toString('hex');
   const hook = { url, headers: { 'x-api-key': secreto }, status: 'active' };
-  await llamar('patch', `/companies/${e.facturacion.empresaProveedorId}`, { webhooks: { invoices: { emissionFinished: hook }, creditNotes: { emissionFinished: hook } } });
+  await llamar(e, 'patch', `/companies/${e.facturacion.empresaProveedorId}`, { webhooks: { invoices: { emissionFinished: hook }, creditNotes: { emissionFinished: hook } } });
   await Empresa.updateOne({ _id: empresa._id }, { 'facturacion.webhookSecreto': secreto });
   return { url };
 }
 const tablas = {};
-async function tabla(nombre) {
+async function tabla(nombre, x) {
   if (!['departments', 'municipalities'].includes(nombre)) throw new ErrorProveedor('Tabla no soportada', { definitivo: true });
-  return (tablas[nombre] = tablas[nombre] || (await llamar('get', `/dian/${nombre}`))?.[nombre] || []);
+  const k = `${ambienteDe(x)}:${nombre}`;
+  return (tablas[k] = tablas[k] || (await llamar(x, 'get', `/dian/${nombre}`))?.[nombre] || []);
 }
 
-module.exports = { disponible, config, emitir, notaCredito, consultar, consultarNota, resultado, calcularDV, listarEmpresas, vincular, crearEmpresa, estadoEmpresa, habilitar, resoluciones, registrarWebhook, tabla, _interno: { lineasVenta, totales, pagos, adquiriente } };
+module.exports = { disponible, config, ambienteDe, emitir, notaCredito, consultar, consultarNota, resultado, calcularDV, listarEmpresas, vincular, crearEmpresa, estadoEmpresa, habilitar, resoluciones, registrarWebhook, tabla, _interno: { lineasVenta, totales, pagos, adquiriente } };

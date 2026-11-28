@@ -33,7 +33,7 @@ test.before(async () => {
   proveedor = http.createServer((req, res) => {
     let b = ''; req.on('data', c => { b += c; }).on('end', () => {
       const body = b ? JSON.parse(b) : null;
-      recibidos.push({ m: req.method, u: req.url, body, llave: req.headers['idempotency-key'] });
+      recibidos.push({ m: req.method, u: req.url, body, llave: req.headers['idempotency-key'], auth: req.headers.authorization });
       res.setHeader('Content-Type', 'application/json');
       if (falla) { const f = falla; falla = null; res.statusCode = f.s; return res.end(JSON.stringify(f.b)); }
       if (req.method === 'GET' && req.url.startsWith('/invoices/')) return res.end(JSON.stringify({ invoice: { id: req.url.split('/')[2], number: 100, prefix: 'KP', cufe: 'cufe-x', date: '2026-11-25', legalStatus: 'ACCEPTED' } }));
@@ -954,4 +954,50 @@ test('informes con IA: datos exactos del sistema, IA que interpreta, privacidad,
     ok(await api('admin', 'PUT', '/reportes/ia/config', { semanal: false }));
     assert.equal((await M('Empresa').findById(e._id).lean()).informes.semanal, false);
   } finally { ia.close(); delete process.env.OPENROUTER_URL; delete process.env.OPENROUTER_API_KEY; }
+});
+
+test('facturación: cada empresa usa su ambiente (producción por defecto, pruebas = sandbox)', async () => {
+  const alanube = require('../utils/facturacion/alanubeCo');
+  const e = await M('Empresa').findOne({ slug: 'orbita' });
+  const H = { 'x-empresa': String(e._id) };
+  const previo = e.facturacion;
+  const cajas = ok(await api('caja', 'GET', '/pos/cajas'));
+  ctx.co.t = ok(await api('caja', 'POST', '/turnos', { caja: cajas[0]._id, base: 100000 }))._id;
+  process.env.ALANUBE_SANDBOX_URL = process.env.ALANUBE_API_URL;
+  process.env.ALANUBE_SANDBOX_TOKEN = 'token-sandbox';
+  try {
+    assert.equal(alanube.config(e).ambiente, 'produccion', 'por defecto, producción');
+    assert.equal(alanube.config({ facturacion: { ambiente: 'pruebas' } }).token, 'token-sandbox');
+    delete process.env.ALANUBE_SANDBOX_URL;
+    assert.match(alanube.config('pruebas').url, /sandbox-api/, 'sin URL, el sandbox oficial');
+    process.env.ALANUBE_SANDBOX_URL = process.env.ALANUBE_API_URL;
+
+    // Producción: token de producción
+    recibidos = [];
+    const espera = async (id, f) => { for (let i = 0; i < 40; i++) { const v = await M('Venta').findById(id).lean(); if (f(v)) return v; await new Promise(r => setTimeout(r, 50)); } assert.fail('tiempo'); };
+    const v1 = ok(await vender('co', 'caja', [{ producto: ctx.co.p('Arroz')._id, cantidad: 1 }], [{ medio: 'datafono', monto: 4900 }])).venta;
+    await espera(v1._id, x => x.documento.estado === 'aceptada');
+    assert.equal(recibidos.find(r => r.u === '/invoices').auth, 'Bearer token-prueba');
+
+    // Cambiar a pruebas: solo Katú, desvincula el emisor y apaga la facturación
+    no(await api('admin', 'PUT', '/facturacion/activar', { ambiente: 'pruebas' }), 403);
+    const r = ok(await api('super', 'PUT', '/facturacion/activar', { ambiente: 'pruebas', activa: true }, H));
+    assert.deepEqual([r.ambiente, r.activa, r.desvinculada], ['pruebas', false, true]);
+    const tras = (await M('Empresa').findById(e._id).lean()).facturacion;
+    assert.equal(tras.empresaProveedorId, ''); assert.equal(tras.activa, false);
+    const est = ok(await api('admin', 'GET', '/facturacion'));
+    assert.equal(est.ambiente, 'pruebas'); assert.equal(est.sandbox, true);
+
+    // Vinculada en el sandbox: emite con el token de sandbox
+    await M('Empresa').updateOne({ _id: e._id }, { 'facturacion.empresaProveedorId': 'emp-sbx' });
+    ok(await api('super', 'PUT', '/facturacion/activar', { activa: true }, H));
+    recibidos = [];
+    const v2 = ok(await vender('co', 'caja', [{ producto: ctx.co.p('Arroz')._id, cantidad: 1 }], [{ medio: 'datafono', monto: 4900 }])).venta;
+    await espera(v2._id, x => x.documento.estado === 'aceptada');
+    const inv = recibidos.find(x => x.u === '/invoices');
+    assert.equal(inv.auth, 'Bearer token-sandbox'); assert.equal(inv.body.company.id, 'emp-sbx');
+  } finally {
+    await M('Empresa').updateOne({ _id: e._id }, { 'facturacion.ambiente': 'produccion', 'facturacion.empresaProveedorId': previo.empresaProveedorId, 'facturacion.activa': previo.activa });
+    delete process.env.ALANUBE_SANDBOX_URL; delete process.env.ALANUBE_SANDBOX_TOKEN;
+  }
 });
