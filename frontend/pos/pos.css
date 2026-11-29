@@ -159,3 +159,12 @@ label.k { font-size: 11.5px; font-weight: 600; color: var(--t2); display: block;
 .bloqueo-prueba { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--f0, #000) 82%, transparent); backdrop-filter: blur(6px); }
 .bloqueo-prueba > div { max-width: 460px; text-align: center; background: var(--f1); border: 1px solid var(--linea2); border-radius: 22px; padding: 30px 26px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .bloqueo-prueba > div > i { font-size: 34px; color: var(--ambar); } .bloqueo-prueba h2 { margin: 0; } .bloqueo-prueba p { margin: 0; color: var(--t2); } .bloqueo-prueba .nota { font-size: 13px; }
+/* Producto sin existencias cuando el negocio no vende sin ellas */
+.lin.sinst { box-shadow: inset 3px 0 0 #E24D5E; background: color-mix(in srgb, #E24D5E 8%, transparent); }
+.lin .n small.ss { color: #E24D5E; font-weight: 700; }
+/* Catálogo: productos agotados (con control de inventario y sin existencias) */
+.prod .ag { position: absolute; top: 10px; right: 10px; z-index: 2; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #E24D5E; color: #fff; }
+.prod.agotado .pic { filter: grayscale(1); opacity: .55; }
+.prod.agotado .pv { text-decoration: line-through; color: var(--t3); }
+.prod.bloq { cursor: not-allowed; opacity: .55; border-style: dashed; }
+.prod.bloq:hover, .prod.bloq:active { transform: none !important; border-color: var(--linea) !important; }

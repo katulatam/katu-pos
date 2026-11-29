@@ -83,7 +83,7 @@
     $('rejilla').innerHTML = l.slice(0, 120).map(p => {
       const c = D.cats.get(p.categoria) || {};
       const pr = promos.find(x => x.alcance === 'todo' || (x.objetivos || []).includes(x.alcance === 'categoria' ? p.categoria : p._id));
-      return `<button class="prod" data-p="${p._id}" style="--c:${esc(c.color || '#05C3DD')}"><span class="pic">${p.imagenUrl ? `<img src="${esc(p.imagenMini || p.imagenUrl)}" alt="" loading="lazy">` : `<i class="fa-solid ${esc(c.icono || 'fa-box')}"></i>`}</span>${p.stock != null ? `<span class="st ${p.stock <= 0 ? 'cero' : p.stock <= p.minimo ? 'bajo' : ''}">${fq(Motor.r3(p.stock))}</span>` : ''}${pr ? `<span class="pr">${esc(pr.tipo === 'porcentaje' ? `−${pr.valor}%` : pr.tipo === 'nxm' ? `${pr.lleva}×${pr.paga}` : 'Oferta')}</span>` : ''}<span class="nm">${esc(p.nombre)}</span><span class="pv">${$$(p.precio)}${p.tipo === 'peso' ? ` <small>/${esc(p.unidad)}</small>` : ''}</span></button>`;
+      return `<button class="prod ${agotado(p) ? 'agotado' : ''} ${bloqueado(p) ? 'bloq' : ''}" data-p="${p._id}" style="--c:${esc(c.color || '#05C3DD')}" ${bloqueado(p) ? 'aria-disabled="true" title="Agotado: no se puede vender"' : ''}><span class="pic">${p.imagenUrl ? `<img src="${esc(p.imagenMini || p.imagenUrl)}" alt="" loading="lazy">` : `<i class="fa-solid ${esc(c.icono || 'fa-box')}"></i>`}</span>${agotado(p) ? '<span class="ag">Agotado</span>' : p.stock != null ? `<span class="st ${p.stock <= p.minimo ? 'bajo' : ''}">${fq(Motor.r3(p.stock))}</span>` : ''}${pr ? `<span class="pr">${esc(pr.tipo === 'porcentaje' ? `−${pr.valor}%` : pr.tipo === 'nxm' ? `${pr.lleva}×${pr.paga}` : 'Oferta')}</span>` : ''}<span class="nm">${esc(p.nombre)}</span><span class="pv">${$$(p.precio)}${p.tipo === 'peso' ? ` <small>/${esc(p.unidad)}</small>` : ''}</span></button>`;
     }).join('') || `<div class="vacio"><i class="fa-solid fa-magnifying-glass"></i>No hay productos con esa búsqueda.</div>`;
   }
   $('rejilla').onclick = e => { const b = e.target.closest('.prod'); if (b) agregar(idx.id.get(b.dataset.p)); };
@@ -123,10 +123,34 @@
   function sonido(ok) { try { audio = audio || new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = ok ? 1180 : 220; g.gain.setValueAtTime(.05, audio.currentTime); g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + (ok ? .09 : .3)); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .3); } catch {} }
 
   // ── Líneas ───────────────────────────────────────────────────────────────
+  // ── Existencias: si el negocio no vende sin existencias, los agotados se ven en el catálogo y no se
+  //    pueden agregar; al cobrar se revisa de nuevo (por si se subió la cantidad a mano) ──
+  function permiteSinStock() { return D.empresa.pos?.permitirStockNegativo !== false; }
+  const factorDe = (p, l) => (p?.presentaciones || []).find(x => x._id === l.presentacion)?.factor || 1;
+  const enTiquete = pid => Motor.r3(V.lineas.filter(l => l.producto === pid).reduce((a, l) => a + l.cantidad * factorDe(idx.id.get(pid), l), 0));
+  function faltante(pid) {
+    const p = idx.id.get(pid);
+    if (permiteSinStock() || !p || p.stock == null) return 0;
+    return Math.max(0, Motor.r3(enTiquete(pid) - Math.max(0, p.stock)));
+  }
+  function agotado(p) { return p?.stock != null && p.stock <= 0; }
+  function bloqueado(p) { return agotado(p) && !permiteSinStock(); }
+  // ¿Cabe esta cantidad (en unidades del producto) con lo que ya está en el tiquete?
+  function cabe(p, q) {
+    if (permiteSinStock() || !p || p.stock == null) return true;
+    const libre = Motor.r3(Math.max(0, p.stock) - enTiquete(p._id));
+    if (q <= libre + 1e-9) return true;
+    sonido(false);
+    toast(p.stock <= 0 ? `${p.nombre} está agotado` : libre <= 0 ? `Ya están en la venta todas las existencias de ${p.nombre} (${fq(p.stock, p.tipo === 'peso')})` : `Solo quedan ${fq(libre, p.tipo === 'peso')} de ${p.nombre}`, 'mal');
+    return false;
+  }
+  const sinExistencias = () => [...new Set(V.lineas.map(l => l.producto))].filter(pid => faltante(pid) > 0).map(pid => idx.id.get(pid));
+
   function agregar(p, { pres, cantidad, brutoFijo } = {}) {
     if (!p) return;
-    if (p.tipo === 'peso' && !(cantidad > 0)) return pesar(p);
+    if (p.tipo === 'peso' && !(cantidad > 0)) return cabe(p, 0.001) && pesar(p);
     const q = cantidad || 1;
+    if (!cabe(p, q * (pres?.factor || 1))) return;
     let l = p.tipo === 'peso' ? null : V.lineas.find(x => x.producto === p._id && (x.presentacion || '') === (pres?._id || '') && !x.descuentoManual);
     if (l) { l.cantidad = Motor.r3(l.cantidad + q); V.lineas = [l, ...V.lineas.filter(x => x !== l)]; }
     else {
@@ -143,7 +167,7 @@
   }
   function pintar() {
     const c = calcular();
-    $('lineas').innerHTML = c.lineas.map(l => `<div class="lin ${l.k === sel ? 'sel' : ''}" data-k="${l.k}"><button class="q" data-a="cant">${fq(l.cantidad, l.porPeso)}</button><div class="n">${esc(l.nombre)}<small>${$$(l.precioUnitario)}${l.porPeso ? ` /${esc(l.unidad)}` : ''}</small>${l.promocion ? `<small class="pm">${esc(l.promocion.nombre)}</small>` : ''}</div><div class="v">${l.descuento > 0 ? `<s>${$$(l.bruto)}</s>` : ''}${$$(l.total)}</div><div class="ac">${l.porPeso ? '<button data-a="pesar"><i class="fa-solid fa-weight-scale"></i> Pesar</button>' : '<button data-a="menos"><i class="fa-solid fa-minus"></i></button><button data-a="mas"><i class="fa-solid fa-plus"></i></button>'}<button data-a="desc"><i class="fa-solid fa-percent"></i></button><button class="x" data-a="quitar"><i class="fa-solid fa-trash"></i></button></div></div>`).join('')
+    $('lineas').innerHTML = c.lineas.map(l => `<div class="lin ${l.k === sel ? 'sel' : ''} ${faltante(l.producto) > 0 ? 'sinst' : ''}" data-k="${l.k}"><button class="q" data-a="cant">${fq(l.cantidad, l.porPeso)}</button><div class="n">${esc(l.nombre)}<small>${$$(l.precioUnitario)}${l.porPeso ? ` /${esc(l.unidad)}` : ''}</small>${l.promocion ? `<small class="pm">${esc(l.promocion.nombre)}</small>` : ''}${faltante(l.producto) > 0 ? '<small class="ss"><i class="fa-solid fa-triangle-exclamation"></i> Sin existencias suficientes</small>' : ''}</div><div class="v">${l.descuento > 0 ? `<s>${$$(l.bruto)}</s>` : ''}${$$(l.total)}</div><div class="ac">${l.porPeso ? '<button data-a="pesar"><i class="fa-solid fa-weight-scale"></i> Pesar</button>' : '<button data-a="menos"><i class="fa-solid fa-minus"></i></button><button data-a="mas"><i class="fa-solid fa-plus"></i></button>'}<button data-a="desc"><i class="fa-solid fa-percent"></i></button><button class="x" data-a="quitar"><i class="fa-solid fa-trash"></i></button></div></div>`).join('')
       || `<div class="vacio"><i class="fa-solid fa-barcode"></i>Escanea un producto<br>o toca una tarjeta del catálogo.</div>`;
     const n = V.lineas.reduce((a, l) => a + (l.porPeso ? 1 : l.cantidad), 0);
     $('nArt').textContent = n ? `${fq(n)} artículo${n === 1 ? '' : 's'}` : 'Total';
@@ -162,11 +186,11 @@
     const l = V.lineas.find(x => x.k === f.dataset.k), a = e.target.closest('[data-a]')?.dataset.a;
     if (!a) { sel = sel === l.k ? null : l.k; return pintar(); }
     sel = l.k;
-    if (a === 'mas') { l.cantidad++; pintar(); }
+    if (a === 'mas') { const p = idx.id.get(l.producto); if (cabe(p, factorDe(p, l))) { l.cantidad++; pintar(); } }
     else if (a === 'menos') { if (l.cantidad > 1) { l.cantidad--; } else V.lineas = V.lineas.filter(x => x !== l); pintar(); }
     else if (a === 'quitar') { V.lineas = V.lineas.filter(x => x !== l); pintar(); }
     else if (a === 'pesar' || (a === 'cant' && l.porPeso)) pesar(idx.id.get(l.producto), l);
-    else if (a === 'cant') pedirNumero({ titulo: esc(l.nombre), etiqueta: 'Cantidad', valor: l.cantidad, entero: true }, n => { if (n <= 0) V.lineas = V.lineas.filter(x => x !== l); else l.cantidad = n; pintar(); });
+    else if (a === 'cant') pedirNumero({ titulo: esc(l.nombre), etiqueta: 'Cantidad', valor: l.cantidad, entero: true }, n => { const p = idx.id.get(l.producto); if (n <= 0) V.lineas = V.lineas.filter(x => x !== l); else if (n <= l.cantidad || cabe(p, (n - l.cantidad) * factorDe(p, l))) l.cantidad = n; pintar(); });
     else if (a === 'desc') pedirNumero({ titulo: `Descuento — ${esc(l.nombre)}`, etiqueta: 'Porcentaje (%)', valor: '', max: 100 }, n => { l.descuentoManual = red(red(l.precioUnitario * l.cantidad) * n / 100); pintar(); });
   };
   function pedirNumero({ titulo, etiqueta, valor, entero, max }, fn) {
@@ -308,10 +332,19 @@
   };
   $('bVaciar').onclick = async () => { if (await confirmar('Vaciar la venta', 'Se quitarán todos los productos de esta venta.', 'Vaciar')) { V = nueva(); sel = null; pintar(); } };
 
+  // No deja cobrar productos sin existencias: se quitan del tiquete o se registra la entrada en Inventario
+  function avisoSinExistencias(faltan) {
+    const w = ventana({ titulo: 'Sin existencias suficientes', html: `<div class="c"><p class="nota">Este negocio no vende productos sin existencias. Quita estos productos del tiquete o pide que registren la entrada en Inventario (administración o bodega).</p><div class="lista">${faltan.map(p => `<div class="fila"><span class="d"><b>${esc(p.nombre)}</b><small>En el tiquete: ${fq(enTiquete(p._id), p.tipo === 'peso')} · Quedan: ${fq(Math.max(0, p.stock), p.tipo === 'peso')}</small></span><button class="b2 sm" data-q="${p._id}"><i class="fa-solid fa-trash"></i> Quitar</button></div>`).join('')}</div></div>`, pie: '<button class="b1 sm" data-s>Entendido</button>' });
+    w.q('.lista').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; V.lineas = V.lineas.filter(l => l.producto !== b.dataset.q); b.closest('.fila').remove(); pintar(); if (!w.q('[data-q]')) w.cerrar(); };
+    w.q('[data-s]').onclick = w.cerrar;
+  }
+
   // ── Cobro ────────────────────────────────────────────────────────────────
   async function cobrar() {
     if (!V.lineas.length || hayVentana()) return;
     if (!D.turno) return abrirTurno();
+    const faltan = sinExistencias();
+    if (faltan.length) return avisoSinExistencias(faltan);
     const c = calcular();
     if (sesion.user.rol === 'cajero' && descuentoManualPct(c) > (D.empresa.pos?.descuentoMaxCajero ?? 0) + 0.001) {
       if (!enLinea) return toast('Sin conexión no se puede autorizar ese descuento', 'mal');

@@ -89,7 +89,7 @@ const empresaSchema = new mongoose.Schema({
   },
 
   pos: {
-    permitirStockNegativo: { type: Boolean, default: true },
+    permitirStockNegativo: { type: Boolean, default: false }, // negocios nuevos: no se vende sin existencias (los antiguos conservan su valor)
     descuentoMaxCajero:    { type: Number, default: 10 },     // % sin autorización de supervisor
     redondearEfectivo:     { type: Boolean, default: true },
     prefijosBascula:       { type: [String], default: ['20', '21', '22'] },
