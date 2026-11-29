@@ -47,7 +47,7 @@
     if (!cfg?.nombre) throw new Error('Falta el nombre de la impresora en la configuración de la caja');
     // Sin Content-Type: es una petición simple y el plugin no necesita responder CORS previo
     let r;
-    try { r = await fetch(base(cfg.pluginUrl) + '/imprimir', { method: 'POST', body: JSON.stringify({ operaciones: ops, nombre_impresora: cfg.nombre, api_key: cfg.apiKey || '' }) }); }
+    try { r = await fetch(base(cfg.pluginUrl) + '/imprimir', { method: 'POST', body: JSON.stringify({ operaciones: ops, nombre_impresora: cfg.nombre }) }); }
     catch { throw new Error('El plugin de impresión no responde. Ábrelo en este computador'); }
     const j = await r.json().catch(() => null);
     if (j !== true) throw new Error(typeof j === 'string' ? j : (j?.message || j?.error || 'El plugin no confirmó la impresión'));
@@ -56,11 +56,16 @@
 
   const imprimir = (cfg, lineas, extra) => enviar(cfg, operaciones(lineas, extra));
   const abrirCajon = cfg => enviar(cfg, [op('cajon', PULSO_CAJON)]);
+  // Lista las impresoras de Windows, si la versión del plugin lo permite (no todas lo hacen:
+  // Katú School escribe el nombre a mano). Acepta lista de textos u objetos con el nombre.
   async function impresoras(url) {
     const r = await fetch(base(url) + '/getprinters').catch(() => null);
-    if (!r) throw new Error('El plugin de impresión no responde en este computador');
-    const j = await r.json();
-    return Array.isArray(j) ? j : (j?.impresoras || j?.printers || []);
+    if (!r) throw new Error('El plugin de impresión no responde en este computador. Revisa que esté abierto');
+    const NO_LISTA = 'Este plugin no permite listar las impresoras: escribe el nombre a mano, tal como aparece en Configuración → Impresoras de Windows';
+    if (!r.ok) throw new Error(NO_LISTA);
+    let j; try { j = JSON.parse(await r.text()); } catch { throw new Error(NO_LISTA); }
+    const lista = Array.isArray(j) ? j : (j?.impresoras || j?.printers || j?.data || []);
+    return (Array.isArray(lista) ? lista : []).map(x => (typeof x === 'string' ? x : x?.nombre || x?.name || x?.Name || '')).filter(Boolean);
   }
   const prueba = (empresa = 'Katú POS') => [
     { tx: empresa, al: 'c', b: 1, g: 1 }, { tx: 'Prueba de impresión', al: 'c' }, { hr: 1 },

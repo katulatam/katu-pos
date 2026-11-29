@@ -28,7 +28,6 @@ const cajaSchema = new mongoose.Schema({
     destino: { type: String, default: '' },            // agente: tcp://192.168.1.50:9100 o puerto serial
     nombre: { type: String, default: '', trim: true }, // plugin: nombre de la impresora en Windows (p. ej. POS_PRINTER)
     pluginUrl: { type: String, default: 'http://localhost:4567', trim: true },
-    apiKey: { type: String, default: '', trim: true }, // plugin: licencia del plugin, si la pide
     abrirCajon: { type: Boolean, default: false },
     automatica: { type: Boolean, default: true },
   },
