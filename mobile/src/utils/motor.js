@@ -60,6 +60,8 @@
     return true;
   }
   function promoAplica(p, linea) {
+    if ((p.excluirProductos || []).map(String).includes(String(linea.producto))) return false;
+    if ((p.excluirCategorias || []).map(String).includes(String(linea.categoria || ''))) return false;
     if (p.alcance === 'todo') return true;
     const ids = (p.objetivos || []).map(String);
     if (p.alcance === 'categoria') return ids.includes(String(linea.categoria || ''));
@@ -178,5 +180,5 @@
     } catch (_) { return (p.simbolo || '$') + (Number(n) || 0).toFixed(d); }
   }
 
-  return { r3, redondear, aMenor, deMenor, sumar, igual, ean13Valido, digitoEan13, leerEtiquetaPeso, promoVigente, calcular, redondearEfectivo, ahoraEnZona, dinero };
+  return { r3, redondear, aMenor, deMenor, sumar, igual, ean13Valido, digitoEan13, leerEtiquetaPeso, promoVigente, promoAplica, calcular, redondearEfectivo, ahoraEnZona, dinero };
 });

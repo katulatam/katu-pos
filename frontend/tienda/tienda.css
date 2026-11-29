@@ -15,3 +15,8 @@ h2 { font-family: var(--ti); font-size: 20px; letter-spacing: -.5px; margin: 18p
 .pasos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 16px 0; } .pasos div { height: 8px; border-radius: 5px; background: var(--l); } .pasos .on { background: var(--c); } .pasos .ah { animation: lat 1.2s infinite alternate; } @keyframes lat { to { opacity: .4; } } .pin { font-family: var(--ti); font-weight: 800; font-size: 44px; letter-spacing: 12px; text-align: center; padding: 8px 0 8px 12px; } .est { display: flex; justify-content: center; gap: 8px; font-size: 34px; } .est button { color: #D5DBE5; } .est .on { color: #F59E0B; }
 @media (max-width: 820px) { .dosc, .g2 { grid-template-columns: 1fr; } .rej { grid-template-columns: repeat(2, 1fr); gap: 10px; } .cab .oc { display: none; } .ubi { max-width: 150px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* Promociones vigentes ahora */
+.promos-hoy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--c, #05C3DD) 10%, #fff); border: 1px solid color-mix(in srgb, var(--c, #05C3DD) 30%, transparent); }
+.promos-hoy b { font-size: 13px; color: var(--c, #0391A6); margin-right: 4px; }
+.promos-hoy span { font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: #fff; border: 1px solid rgba(20,45,85,.10); }

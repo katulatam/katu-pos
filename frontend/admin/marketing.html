@@ -148,6 +148,9 @@
     $('items').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { items.splice(Number(b.dataset.q), 1); pintarItems(); } };
     buscadorProductos($('pq'), $('pr'), p => { if (items.length >= 4) return toast('Máximo 4 productos', 'mal'); if (items.some(x => x.producto === p._id)) return; items.push({ producto: p._id, nombre: p.nombre, precio: p.precio, tipo: 'precio', valor: '' }); pintarItems(); });
     pintarItems();
+    // Viene de Promociones → Anunciar: productos y descuento ya cargados (el descuento ya existe, no se duplica)
+    let pre = null; try { pre = JSON.parse(sessionStorage.getItem('katu_promo_anunciar') || 'null'); } catch {}
+    if (pre?.items?.length) { sessionStorage.removeItem('katu_promo_anunciar'); pre.items.slice(0, 4).forEach(x => items.push(x)); pintarItems(); setTimeout(() => { if ($('cdes')) $('cdes').checked = false; }, 0); toast(`Productos de "${pre.nombre}" cargados`); }
     const leerSeg = selectorSegmento($('pseg'), {});
     $('pcu').onchange = () => { $('pfh').hidden = $('pcu').value !== 'luego'; };
     const crearPl = imagen => async () => { if (await datos('/marketing/promo-dia/plantilla', 'POST', { imagen })) { toast('Plantilla enviada a Meta: suele aprobarse en minutos u horas'); verPromo(C); } };

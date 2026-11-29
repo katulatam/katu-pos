@@ -1125,3 +1125,39 @@ test('cajas: impresión con el plugin de Windows exige el nombre de la impresora
   assert.equal(r.impresora.modo, 'plugin'); assert.equal(r.impresora.nombre, 'POS_PRINTER'); assert.equal(r.impresora.automatica, false); assert.equal(r.impresora.abrirCajon, true);
   ok(await api('admin', 'PUT', `/cajas/${caja._id}`, { impresora: { modo: 'navegador', automatica: true } }));
 });
+
+test('promociones: exclusiones, protección del margen y resultados', async () => {
+  const Motor = require('../../frontend/assets/js/motor');
+  const ahora = { fecha: '2026-12-01', hora: '14:30', dia: 2 }; // martes 2:30 p. m.
+  const feliz = { _id: 'f1', nombre: 'Hora feliz', tipo: 'porcentaje', valor: 10, alcance: 'todo', horaDesde: '14:00', horaHasta: '15:00', excluirCategorias: ['cig'], activo: true };
+  const martes = { _id: 'm1', nombre: 'Martes de verduras', tipo: 'porcentaje', valor: 20, alcance: 'categoria', objetivos: ['ver'], excluirProductos: ['papa'], dias: [2], activo: true };
+  const lin = (producto, categoria) => ({ producto, categoria, nombre: producto, cantidad: 1, precioUnitario: 1000, impuestoTipo: 'excluido' });
+  const c = Motor.calcular([lin('tomate', 'ver'), lin('papa', 'ver'), lin('marlboro', 'cig'), lin('arroz', 'gra')], { decimales: 0, promociones: [feliz, martes], ahora });
+  const d = Object.fromEntries(c.lineas.map(l => [l.producto, [l.descuento, l.promocion?.nombre || '']]));
+  assert.deepEqual(d.tomate, [200, 'Martes de verduras'], 'gana la mejor: 20% del martes');
+  assert.deepEqual(d.papa, [100, 'Hora feliz'], 'excluida del martes, le aplica la hora feliz');
+  assert.deepEqual(d.marlboro, [0, ''], 'cigarrillos excluidos de la hora feliz');
+  assert.deepEqual(d.arroz, [100, 'Hora feliz']);
+  assert.equal(Motor.calcular([lin('arroz', 'gra')], { decimales: 0, promociones: [feliz], ahora: { ...ahora, hora: '15:01' } }).lineas[0].descuento, 0, 'fuera de la hora feliz');
+
+  // Protección del margen (en la demo el costo es el 70% del precio)
+  const r40 = ok(await api('admin', 'POST', '/promociones/revisar', { tipo: 'porcentaje', valor: 40, alcance: 'todo' }));
+  assert.ok(r40.productos > 0 && r40.totalBajoCosto > 0 && r40.bajoCosto[0].precioPromo < r40.bajoCosto[0].costo);
+  const r10 = ok(await api('admin', 'POST', '/promociones/revisar', { tipo: 'porcentaje', valor: 10, alcance: 'todo' }));
+  assert.equal(r10.totalBajoCosto, 0);
+  const gas = ctx.co.p('Gaseosa');
+  const rEx = ok(await api('admin', 'POST', '/promociones/revisar', { tipo: 'porcentaje', valor: 40, alcance: 'todo', excluirCategorias: [gas.categoria] }));
+  assert.ok(rEx.productos < r40.productos, 'las exclusiones bajan los productos tocados');
+
+  // Guardar con exclusiones y ver resultados
+  const p = ok(await api('admin', 'POST', '/promociones', { nombre: 'Hora feliz prueba', tipo: 'porcentaje', valor: 10, alcance: 'todo', excluirCategorias: [gas.categoria], horaDesde: '14:00', horaHasta: '15:00', activo: false }));
+  assert.equal(String(p.excluirCategorias[0]), String(gas.categoria));
+  no(await api('admin', 'POST', '/promociones', { nombre: 'Mal', tipo: 'porcentaje', valor: 10, alcance: 'todo', horaDesde: '15:00', horaHasta: '14:00' }), 400);
+  const e = await M('Empresa').findOne({ slug: 'orbita' }).lean();
+  await M('Venta').collection.insertOne({ empresa: e._id, numero: 'V-PROMO1', estado: 'completada', fecha: new Date(), total: 1800,
+    items: [{ producto: gas._id, nombre: 'X', cantidad: 2, total: 1800, base: 1800, costo: 1400, descuento: 200, descuentoPromo: 200, promocion: 'Hora feliz prueba', promocionId: new (require('mongoose').Types.ObjectId)(p._id) }, { producto: gas._id, nombre: 'Sin promo', cantidad: 1, total: 1000, base: 1000, costo: 700 }] });
+  const res = ok(await api('admin', 'GET', `/promociones/${p._id}/resultados`));
+  assert.deepEqual([res.resumen.tiquetes, res.resumen.unidades, res.resumen.total, res.resumen.descuento, res.resumen.utilidad], [1, 2, 1800, 200, 400]);
+  assert.equal(res.porDia.length, 1);
+  no(await api('caja', 'GET', `/promociones/${p._id}/resultados`), 403);
+});

@@ -204,7 +204,7 @@ async function crear({ empresa, pais, sede, caja, turno, cajero, body, origen = 
     const venta = await Venta.create({
       empresa: empresa._id, sede: sede._id, caja: caja?._id, turno: turno?._id, cajero: cajero?._id, uuid, numero, origen, pedido: pedido?._id,
       cliente: cliente?._id, clienteNombre: cliente?.nombre, adquiriente: ad, moneda: pais.moneda, decimales: dec,
-      items: calculo.lineas.map(l => ({ ...l, promocion: l.promocion?.nombre })),
+      items: calculo.lineas.map(l => ({ ...l, promocion: l.promocion?.nombre, promocionId: l.promocion?.id || undefined })),
       subtotal: calculo.subtotal, descuento: calculo.descuento, base: calculo.base, impuesto: calculo.impuesto, domicilio: calculo.domicilio, total: calculo.total, redondeo,
       pagos, puntosRedimidos, offline, diferenciaPrecio, autorizadoPor, fecha,
       documento: { estado: facturacion.estadoInicial(empresa, pais, ad) },

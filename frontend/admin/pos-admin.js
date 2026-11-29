@@ -68,7 +68,7 @@
     return m;
   }
   function confirmar(titulo, texto, boton = 'Eliminar') {
-    return new Promise(ok => { const m = modal({ clase: 's', titulo: esc(titulo), html: `<p style="color:var(--muted);line-height:1.6">${esc(texto)}</p>`, pie: `<button class="btn" data-x>Cancelar</button><button class="btn p" data-s>${esc(boton)}</button>` }); m.qq('[data-x]').forEach(b => { b.onclick = () => { m.cerrar(); ok(false); }; }); m.q('[data-s]').onclick = () => { m.cerrar(); ok(true); }; });
+    return new Promise(ok => { const m = modal({ clase: 's', titulo: esc(titulo), html: `<p style="color:var(--muted);line-height:1.6;white-space:pre-line">${esc(texto)}</p>`, pie: `<button class="btn" data-x>Cancelar</button><button class="btn p" data-s>${esc(boton)}</button>` }); m.qq('[data-x]').forEach(b => { b.onclick = () => { m.cerrar(); ok(false); }; }); m.q('[data-s]').onclick = () => { m.cerrar(); ok(true); }; });
   }
 
   // ── Formularios declarativos ──
@@ -133,8 +133,9 @@
         m.q('[data-s]').onclick = async e => {
           let o = fm.validar(); if (!o) return;
           if (extra) { const x = extra(); if (x === null) return; Object.assign(o, x); }
-          if (preparar) o = preparar(o, f);
           e.target.disabled = true;
+          if (preparar) { o = await preparar(o, f); if (!o) { e.target.disabled = false; return; } } // puede revisar y cancelar
+
           const r = await datos(ruta + (f ? '/' + f._id : ''), f ? 'PUT' : 'POST', o);
           e.target.disabled = false;
           if (r) { m.cerrar(); toast('Guardado'); st.cargar(r); st.alGuardar && st.alGuardar(r, f); }

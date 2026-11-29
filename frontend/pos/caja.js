@@ -45,6 +45,8 @@
     try { const g = await bd.leer('venta:' + idCaja); if (g?.lineas?.length) { V = { ...nueva(), ...g }; pintar(); } } catch {}
     contarCola(); sincronizar();
     setInterval(sincronizar, 15000);
+    // Promociones por día u hora (p. ej. hora feliz): se reflejan solas al empezar y al terminar
+    setInterval(() => { if (hayVentana()) return; pintarProductos(); pintar(); }, 60000);
     if (!D.turno) abrirTurno();
     if (D.empresa.modulos.domicilios) { verPedidos(true); setInterval(() => verPedidos(true), 20000); }
   }
@@ -165,6 +167,12 @@
     const rec = V.recompensa ? V.recompensa.descuento : 0;
     return Motor.calcular(V.lineas, { decimales: D.pais.decimales, ahora: Motor.ahoraEnZona(D.sede.zonaHoraria || D.empresa.zonaHoraria), promociones: D.promociones, descuentoGlobal: V.descuentoGlobal, descuentoPuntos: rec + (V.puntosRedimir || 0) * (D.empresa.gamificacion?.valorPunto || 0) });
   }
+  // Promociones vigentes ahora, para el visor del cliente cuando la caja está libre
+  function promosHoy() {
+    const ah = Motor.ahoraEnZona(D.empresa.zonaHoraria);
+    const tx = p => p.tipo === 'porcentaje' ? `${p.valor}% de descuento` : p.tipo === 'nxm' ? `Lleva ${p.lleva}, paga ${p.paga}` : 'Precio especial';
+    return (D.promociones || []).filter(p => Motor.promoVigente(p, ah)).slice(0, 4).map(p => ({ n: p.nombre, t: tx(p) + (p.horaHasta ? ` hasta las ${p.horaHasta}` : '') }));
+  }
   function pintar() {
     const c = calcular();
     $('lineas').innerHTML = c.lineas.map(l => `<div class="lin ${l.k === sel ? 'sel' : ''} ${faltante(l.producto) > 0 ? 'sinst' : ''}" data-k="${l.k}"><button class="q" data-a="cant">${fq(l.cantidad, l.porPeso)}</button><div class="n">${esc(l.nombre)}<small>${$$(l.precioUnitario)}${l.porPeso ? ` /${esc(l.unidad)}` : ''}</small>${l.promocion ? `<small class="pm">${esc(l.promocion.nombre)}</small>` : ''}${faltante(l.producto) > 0 ? '<small class="ss"><i class="fa-solid fa-triangle-exclamation"></i> Sin existencias suficientes</small>' : ''}</div><div class="v">${l.descuento > 0 ? `<s>${$$(l.bruto)}</s>` : ''}${$$(l.total)}</div><div class="ac">${l.porPeso ? '<button data-a="pesar"><i class="fa-solid fa-weight-scale"></i> Pesar</button>' : '<button data-a="menos"><i class="fa-solid fa-minus"></i></button><button data-a="mas"><i class="fa-solid fa-plus"></i></button>'}<button data-a="desc"><i class="fa-solid fa-percent"></i></button><button class="x" data-a="quitar"><i class="fa-solid fa-trash"></i></button></div></div>`).join('')
@@ -178,7 +186,7 @@
     const cl = V.cliente, j = V.juego;
     $('cli').innerHTML = cl ? `<span class="aro" style="--p:${j?.nivel?.avance || 0};--c:${esc(j?.nivel?.actual?.color || '#05C3DD')}"><span>${esc(iniciales(cl.nombre))}</span></span><span class="d"><b>${esc(cl.nombre)}</b><small>${j ? `${esc(j.nivel.actual.nombre)} · ${fq(cl.puntos)} puntos${cl.racha?.semanas > 1 ? ` · racha ${cl.racha.semanas}` : ''}` : esc(cl.telefono || cl.documento || '')}${V.adquiriente ? ' · factura a su nombre' : ''}</small></span><i class="fa-solid fa-chevron-right" style="color:var(--t3)"></i>` : `<span class="aro"><span><i class="fa-solid fa-user-plus"></i></span></span><span class="d"><b>${V.adquiriente ? esc(V.adquiriente.nombre) : 'Agregar cliente'}</b><small>${V.adquiriente ? 'Factura a su nombre' : 'Puntos, fiado y factura a su nombre'}</small></span><kbd class="oc">F4</kbd>`;
     bd.guardar('venta:' + idCaja, JSON.parse(JSON.stringify(V))).catch(() => {});
-    visor({ tipo: V.lineas.length ? 'venta' : 'espera', lineas: c.lineas.map(l => ({ n: l.nombre, q: fq(l.cantidad, l.porPeso), v: $$(l.total) })), total: $$(c.total), ahorro: c.descuento > 0 ? $$(c.descuento) : '', cliente: cl?.nombre, puntos: cl?.puntos });
+    visor({ tipo: V.lineas.length ? 'venta' : 'espera', promos: V.lineas.length ? undefined : promosHoy(), lineas: c.lineas.map(l => ({ n: l.nombre, q: fq(l.cantidad, l.porPeso), v: $$(l.total) })), total: $$(c.total), ahorro: c.descuento > 0 ? $$(c.descuento) : '', cliente: cl?.nombre, puntos: cl?.puntos });
   }
   const visor = d => canal && canal.postMessage({ ...d, empresa: D.empresa.nombre, logo: D.empresa.logoUrl });
   $('lineas').onclick = e => {

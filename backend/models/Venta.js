@@ -6,6 +6,7 @@ const itemSchema = new mongoose.Schema({
   nombre: String, codigo: String, unidad: String, porPeso: Boolean,
   cantidad: Number, factor: { type: Number, default: 1 }, presentacion: String,
   precioUnitario: Number, bruto: Number, descuento: Number, promocion: String,
+  promocionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Promocion' }, descuentoPromo: Number, // para medir cada promoción
   impuestoCodigo: String, impuestoTipo: String, impuestoPct: Number,
   base: Number, impuesto: Number, total: Number, costo: Number,
   cantidadDevuelta: { type: Number, default: 0 },

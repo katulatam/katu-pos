@@ -9,6 +9,9 @@ const promocionSchema = new mongoose.Schema({
   paga:     Number,
   alcance:  { type: String, enum: ['todo', 'categoria', 'producto'], default: 'producto' },
   objetivos: [{ type: mongoose.Schema.Types.ObjectId }],
+  // Exclusiones: nunca aplica a estas categorías o productos (p. ej. cigarrillos y licores en una hora feliz)
+  excluirCategorias: [{ type: mongoose.Schema.Types.ObjectId }],
+  excluirProductos: [{ type: mongoose.Schema.Types.ObjectId }],
   desde: String, hasta: String, horaDesde: String, horaHasta: String,
   dias: [Number],
   activo: { type: Boolean, default: true },

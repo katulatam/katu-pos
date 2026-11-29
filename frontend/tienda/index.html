@@ -11,7 +11,7 @@
 </head>
 <body>
 <header class="cab"><div><div class="logo" id="lg"></div><div class="sp"><h1 id="nm"></h1></div><button class="pill ubi" id="ub"><i class="fa-solid fa-location-dot"></i><span>¿Dónde estás?</span></button><a class="pill" id="cu" aria-label="Mi cuenta"><i class="fa-solid fa-user"></i><span class="oc">Mi cuenta</span></a></div></header>
-<main><div id="av"></div><div class="bus"><i class="fa-solid fa-magnifying-glass"></i><input id="q" placeholder="¿Qué necesitas hoy?" aria-label="Buscar productos"></div><div class="cats" id="ct"></div><div id="pr"></div></main>
+<main><div id="av"></div><div id="pv"></div><div class="bus"><i class="fa-solid fa-magnifying-glass"></i><input id="q" placeholder="¿Qué necesitas hoy?" aria-label="Buscar productos"></div><div class="cats" id="ct"></div><div id="pr"></div></main>
 <a class="carro" id="ca" hidden><span class="n"></span><span>Ver mi pedido</span><b></b></a>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/assets/js/motor.js"></script><script src="/tienda/tienda.js"></script>
@@ -20,6 +20,10 @@
   const d = await cargar(); if (!d) return;
   let cat = '';
   $('lg').innerHTML = logo(d.empresa); $('nm').textContent = d.empresa.nombre; $('cu').href = '/tienda/cuenta.html?t=' + slug; $('ca').href = '/tienda/pago.html?t=' + slug;
+  // Promociones vigentes ahora (día y hora del negocio); se revisa cada minuto
+  const txPromo = p => p.tipo === 'porcentaje' ? `${p.valor}% de descuento` : p.tipo === 'nxm' ? `Lleva ${p.lleva}, paga ${p.paga}` : 'Precio especial';
+  function promosHoy() { const ah = Motor.ahoraEnZona(d.empresa.zonaHoraria), l = (d.promociones || []).filter(p => Motor.promoVigente(p, ah)); $('pv').innerHTML = l.length ? `<div class="promos-hoy"><b><i class="fa-solid fa-tags"></i> Hoy</b>${l.slice(0, 6).map(p => `<span>${esc(p.nombre)} · ${esc(txPromo(p))}${p.horaHasta ? ` hasta las ${esc(p.horaHasta)}` : ''}</span>`).join('')}</div>` : ''; }
+  promosHoy(); setInterval(promosHoy, 60000);
   const sin = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   async function cobertura() {
     const l = lugar.leer(); if (!l) return;
