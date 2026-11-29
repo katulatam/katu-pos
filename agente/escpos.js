@@ -30,7 +30,7 @@ function tiquete(lineas, { columnas = 48, cajon = false } = {}) {
   const txt = s => b.push(codificar(s), Buffer.from([0x0A]));
   for (const l of lineas || []) {
     if (l.hr) { txt('-'.repeat(columnas)); continue; }
-    if (l.qr) continue;                                             // las imágenes solo salen por navegador
+    if (l.qr || l.qrDato) continue;                                             // las imágenes solo salen por navegador
     const cols = l.g ? Math.floor(columnas / 2) : columnas;
     b.push(Buffer.from([0x1B, 0x61, l.al === 'c' ? 1 : l.al === 'r' ? 2 : 0, 0x1B, 0x45, l.b ? 1 : 0, 0x1D, 0x21, l.g ? 0x11 : 0x00]));
     (l.d !== undefined ? dosColumnas(l.d, l.v, cols) : partir(l.tx, cols)).forEach(txt);

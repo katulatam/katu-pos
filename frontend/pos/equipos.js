@@ -103,19 +103,31 @@
     imprimir(lineas, { cajon } = {}) {
       const im = this.caja?.impresora || {};
       const cols = im.ancho === 58 ? 32 : 48;
+      if (im.modo === 'plugin') {
+        window.ImpresionPlugin.imprimir(im, lineas, { columnas: cols, cajon: !!(cajon && im.abrirCajon) })
+          .catch(e => toast(`No se pudo imprimir: ${e.message}`, 'mal'));
+        return true;
+      }
       if (im.modo === 'agente') { if (this.enviarAgente({ t: 'imprimir', destino: im.destino, columnas: cols, lineas, cajon: !!(cajon && im.abrirCajon) })) return true; toast('El agente de impresión no está conectado', 'mal'); return false; }
       if (im.modo === 'ninguna') return false;
       const f = document.createElement('iframe');
       f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
       document.body.append(f);
-      const html = lineas.map(l => l.hr ? '<hr>' : l.qr ? `<div class="c"><img src="${esc(l.qr)}"></div>` : l.d !== undefined ? `<div class="f${l.b ? ' b' : ''}${l.g ? ' g' : ''}"><span>${esc(l.d)}</span><span>${esc(l.v)}</span></div>` : `<div class="${l.al || 'l'}${l.b ? ' b' : ''}${l.g ? ' g' : ''}">${esc(l.tx)}</div>`).join('');
+      const html = lineas.filter(l => !l.qrDato).map(l => l.hr ? '<hr>' : l.qr ? `<div class="c"><img src="${esc(l.qr)}"></div>` : l.d !== undefined ? `<div class="f${l.b ? ' b' : ''}${l.g ? ' g' : ''}"><span>${esc(l.d)}</span><span>${esc(l.v)}</span></div>` : `<div class="${l.al || 'l'}${l.b ? ' b' : ''}${l.g ? ' g' : ''}">${esc(l.tx)}</div>`).join('');
       const d = f.contentDocument; d.open();
       d.write(`<style>@page{margin:2mm;size:${im.ancho === 58 ? 58 : 80}mm auto}body{font:12px/1.35 'Courier New',monospace;margin:0;color:#000;width:${im.ancho === 58 ? 50 : 72}mm}.c{text-align:center}.r{text-align:right}.b{font-weight:700}.g{font-size:16px}.f{display:flex;justify-content:space-between;gap:8px}hr{border:0;border-top:1px dashed #000;margin:4px 0}img{width:34mm}div{word-break:break-word}</style>${html}`);
       d.close();
       setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 150);
       return true;
     }
-    abrirCajon() { return this.enviarAgente({ t: 'cajon', destino: this.caja?.impresora?.destino }); }
+    // Cajón monedero: va conectado a la impresora térmica, así que se abre con el plugin o el agente
+    abrirCajon() {
+      const im = this.caja?.impresora || {};
+      if (im.modo === 'plugin') { window.ImpresionPlugin.abrirCajon(im).catch(e => toast(`No se abrió el cajón: ${e.message}`, 'mal')); return true; }
+      if (im.modo === 'agente') return this.enviarAgente({ t: 'cajon', destino: im.destino });
+      return false;
+    }
+    puedeAbrirCajon() { return ['plugin', 'agente'].includes(this.caja?.impresora?.modo); }
   }
   window.equipos = new Equipos();
 })();

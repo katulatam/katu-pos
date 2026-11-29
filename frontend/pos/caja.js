@@ -273,6 +273,12 @@
   $('cli').onclick = panelCliente;
 
   // ── Autorización de supervisor ───────────────────────────────────────────
+  // Abrir el cajón sin venta: el cajero necesita el PIN de un supervisor
+  async function abrirCajonManual() {
+    if (!equipos.puedeAbrirCajon()) return toast('Configura la impresora con el plugin de Windows o el agente para abrir el cajón', 'mal');
+    if (sesion.user.rol === 'cajero' && !(await pedirPin('Abrir el cajón sin una venta requiere autorización.'))) return;
+    if (equipos.abrirCajon()) toast('Abriendo el cajón');
+  }
   function pedirPin(motivo) {
     return new Promise(ok => {
       let tk = null;
@@ -434,7 +440,9 @@
       <p class="nota" id="fe"></p></div>`, pie: `${premio?.giro ? '<button class="b2" data-g><i class="fa-solid fa-dharmachakra"></i> Ruleta</button>' : ''}<button class="b2" data-i><i class="fa-solid fa-print"></i> Imprimir</button><button class="b1 sm" data-s autofocus>Nueva venta</button>`, alCerrar: () => { clearInterval(t); pintar(); $('buscar').blur(); } });
     visor({ tipo: 'listo', total: $$(v.total), cambio: cambio > 0 ? $$(cambio) : '', puntos: premio?.ganados, cliente: copia.cliente?.nombre, nivel: premio?.subioNivel ? premio.nivel.actual.nombre : '' });
     let doc = null, n = 0, impreso = false;
-    const imprimir = () => { impreso = true; equipos.imprimir(tiquete(v, copia, doc), { cajon: v.pagos.some(p => p.tipo === 'efectivo' || p.medio === 'efectivo') }); };
+    // El cajón se abre apenas se confirma la venta con efectivo: no espera la factura ni la impresión
+    if (D.caja.impresora?.abrirCajon && v.pagos.some(p => p.tipo === 'efectivo' || p.medio === 'efectivo')) equipos.abrirCajon();
+    const imprimir = () => { impreso = true; equipos.imprimir(tiquete(v, copia, doc)); };
     const espDoc = !v.offline && ['pendiente', 'validacion', 'error'].includes(v.documento?.estado);
     const auto = D.caja.impresora?.automatica && D.caja.impresora?.modo !== 'ninguna';
     if (auto && !espDoc) imprimir();
@@ -446,7 +454,6 @@
       if (r.success && r.data.documento) { doc = r.data; if (fe) fe.textContent = `${D.pais.facturacion.nombreDocumento} ${doc.documento}`; if (auto && !impreso) imprimir(); }
       else if (fe) fe.textContent = r.data?.estado === 'error' ? 'La factura se emitirá automáticamente en unos minutos' : 'Emitiendo factura…';
     }, 1500);
-    if (D.caja.impresora?.abrirCajon && !auto && v.pagos.some(p => p.medio === 'efectivo')) equipos.abrirCajon();
     w.q('[data-s]').onclick = w.cerrar; w.q('[data-i]').onclick = imprimir;
     w.q('[data-g]')?.addEventListener('click', e => { e.target.closest('button').remove(); ruleta(v._id); });
     setTimeout(() => w.q('[data-s]').focus(), 60);
@@ -466,7 +473,7 @@
     Object.entries(copia.calculo.porTarifa).forEach(([k, t]) => L.push({ d: `${k} base ${$$(t.base)}`, v: $$(t.impuesto) }));
     L.push({ hr: 1 }); v.pagos.forEach(p => { L.push({ d: p.nombre || p.medio, v: $$(p.recibido ?? p.monto) }); if (p.cambio > 0) L.push({ d: 'Cambio', v: $$(p.cambio) }); });
     if (v.puntosGanados) L.push({ tx: `Ganaste ${fq(v.puntosGanados)} puntos`, al: 'c', b: 1 });
-    if (doc?.codigoUnico) L.push({ hr: 1 }, { tx: `${D.pais.facturacion.codigoUnico}: ${doc.codigoUnico}`, al: 'c' }, ...(doc.urlConsulta ? [{ tx: doc.urlConsulta, al: 'c' }] : []));
+    if (doc?.codigoUnico) L.push({ hr: 1 }, { tx: `${D.pais.facturacion.codigoUnico}: ${doc.codigoUnico}`, al: 'c' }, ...(doc.urlConsulta ? [{ qrDato: doc.urlConsulta }, { tx: doc.urlConsulta, al: 'c' }] : []));
     if (v.offline) L.push({ tx: 'Venta registrada sin conexión', al: 'c' });
     L.push({ hr: 1 }, { tx: e.pos?.pieTicket || '', al: 'c' });
     return L;
@@ -611,7 +618,7 @@
     ventana({ titulo: 'Liga de cajeros de hoy', html: `<div class="c"><div class="lista">${r.data.filas.map((f, i) => `<div class="fila" style="${f.yo ? 'border-color:var(--cian)' : ''}"><span class="num" style="font-size:20px;color:${['var(--ambar)', 'var(--t2)', '#C98B5B'][i] || 'var(--t3)'}">${i + 1}</span><span class="d"><b>${esc(f.nombre || '')}</b><small>${f.ventas} ventas · ${Math.round(f.articulos / f.ventas * 10) / 10} productos por venta · ${Math.round(f.conCliente * 100 / f.ventas)}% con cliente</small>${f.avance != null ? `<span class="barra-p" style="display:block;margin-top:6px"><i style="width:${f.avance}%"></i></span>` : ''}</span><span class="num">${f.yo || sesion.user.rol !== 'cajero' ? $$(f.total) : ''}</span></div>`).join('') || '<p class="nota">Todavía no hay ventas hoy.</p>'}</div></div>` });
   };
   $('bMenu').onclick = () => {
-    const op = [['fa-window-restore', 'Abrir visor del cliente', () => window.open('visor.html?caja=' + idCaja, 'katu_visor', 'width=1024,height=700')], ['fa-rotate-left', 'Devolución', devolucion], ['fa-money-bill-transfer', 'Entrada o salida de efectivo', movimiento], ['fa-inbox', 'Abrir cajón', () => equipos.abrirCajon() || toast('El cajón se abre con el agente local', 'mal')], ['fa-weight-scale', 'Báscula', panelBascula], ['fa-circle-half-stroke', 'Cambiar tema', cambiarTema], ['fa-expand', 'Pantalla completa', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())], ...(D.turno ? [['fa-lock', 'Cerrar turno', cerrarTurno]] : [['fa-lock-open', 'Abrir turno', abrirTurno]]), ['fa-right-from-bracket', 'Salir', async () => { if (await confirmar('Salir de la caja', 'El turno queda abierto y puedes volver a entrar.', 'Salir')) sesion.salir(); }]];
+    const op = [['fa-window-restore', 'Abrir visor del cliente', () => window.open('visor.html?caja=' + idCaja, 'katu_visor', 'width=1024,height=700')], ['fa-rotate-left', 'Devolución', devolucion], ['fa-money-bill-transfer', 'Entrada o salida de efectivo', movimiento], ['fa-inbox', 'Abrir cajón', abrirCajonManual], ['fa-weight-scale', 'Báscula', panelBascula], ['fa-circle-half-stroke', 'Cambiar tema', cambiarTema], ['fa-expand', 'Pantalla completa', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())], ...(D.turno ? [['fa-lock', 'Cerrar turno', cerrarTurno]] : [['fa-lock-open', 'Abrir turno', abrirTurno]]), ['fa-right-from-bracket', 'Salir', async () => { if (await confirmar('Salir de la caja', 'El turno queda abierto y puedes volver a entrar.', 'Salir')) sesion.salir(); }]];
     const w = ventana({ titulo: esc(D.usuario.nombre), html: `<div class="c"><div class="lista">${op.map((o, i) => `<button class="fila" data-i="${i}"><i class="fa-solid ${o[0]}" style="width:22px;color:var(--cian)"></i><span class="d"><b>${o[1]}</b></span></button>`).join('')}</div></div>` });
     w.q('.lista').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { w.cerrar(); op[b.dataset.i][2](); } };
   };

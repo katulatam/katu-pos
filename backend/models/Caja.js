@@ -21,9 +21,14 @@ const cajaSchema = new mongoose.Schema({
     lecturas: { type: Number, default: 3 }, tolerancia: { type: Number, default: 0.002 },
   },
   impresora: {
-    modo:  { type: String, enum: ['ninguna', 'navegador', 'agente'], default: 'navegador' },
+    // plugin: el plugin de impresión de Windows (el mismo de Katú School), imprime
+    // sin diálogo en una impresora instalada en el equipo, por su nombre
+    modo:  { type: String, enum: ['ninguna', 'navegador', 'agente', 'plugin'], default: 'navegador' },
     ancho: { type: Number, enum: [58, 80], default: 80 },
     destino: { type: String, default: '' },            // agente: tcp://192.168.1.50:9100 o puerto serial
+    nombre: { type: String, default: '', trim: true }, // plugin: nombre de la impresora en Windows (p. ej. POS_PRINTER)
+    pluginUrl: { type: String, default: 'http://localhost:4567', trim: true },
+    apiKey: { type: String, default: '', trim: true }, // plugin: licencia del plugin, si la pide
     abrirCajon: { type: Boolean, default: false },
     automatica: { type: Boolean, default: true },
   },

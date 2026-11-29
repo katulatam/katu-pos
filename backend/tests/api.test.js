@@ -1116,3 +1116,12 @@ test('medios de pago: efectivo, tarjeta (datáfono) y fiado; Nequi pendiente; pa
   assert.deepEqual(v.pagos.filter(x => x.medio === 'datafono').map(x => x.referencia), ['AUT-111', 'AUT-222']);
   no(await vender('co', 'caja', [{ producto: p._id, cantidad: 1 }], [{ medio: 'datafono', monto: 1000 }, { medio: 'efectivo', monto: 1000 }]), 409); // no cuadra
 });
+
+test('cajas: impresión con el plugin de Windows exige el nombre de la impresora y un plugin local', async () => {
+  const caja = (ok(await api('admin', 'GET', '/cajas')))[0];
+  no(await api('admin', 'PUT', `/cajas/${caja._id}`, { impresora: { modo: 'plugin' } }), 400);
+  no(await api('admin', 'PUT', `/cajas/${caja._id}`, { impresora: { modo: 'plugin', nombre: 'POS_PRINTER', pluginUrl: 'http://otro-servidor.com:4567' } }), 400);
+  const r = ok(await api('admin', 'PUT', `/cajas/${caja._id}`, { impresora: { modo: 'plugin', nombre: 'POS_PRINTER', pluginUrl: 'http://localhost:4567', abrirCajon: true, automatica: false } }));
+  assert.equal(r.impresora.modo, 'plugin'); assert.equal(r.impresora.nombre, 'POS_PRINTER'); assert.equal(r.impresora.automatica, false); assert.equal(r.impresora.abrirCajon, true);
+  ok(await api('admin', 'PUT', `/cajas/${caja._id}`, { impresora: { modo: 'navegador', automatica: true } }));
+});
