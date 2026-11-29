@@ -473,7 +473,7 @@
     Object.entries(copia.calculo.porTarifa).forEach(([k, t]) => L.push({ d: `${k} base ${$$(t.base)}`, v: $$(t.impuesto) }));
     L.push({ hr: 1 }); v.pagos.forEach(p => { L.push({ d: p.nombre || p.medio, v: $$(p.recibido ?? p.monto) }); if (p.cambio > 0) L.push({ d: 'Cambio', v: $$(p.cambio) }); });
     if (v.puntosGanados) L.push({ tx: `Ganaste ${fq(v.puntosGanados)} puntos`, al: 'c', b: 1 });
-    if (doc?.codigoUnico) L.push({ hr: 1 }, { tx: `${D.pais.facturacion.codigoUnico}: ${doc.codigoUnico}`, al: 'c' }, ...(doc.urlConsulta ? [{ qrDato: doc.urlConsulta }, { tx: doc.urlConsulta, al: 'c' }] : []));
+    if (doc?.codigoUnico) L.push({ hr: 1 }, { tx: `${D.pais.facturacion.codigoUnico}: ${doc.codigoUnico}`, al: 'c' }, ...(doc.urlConsulta ? [{ qrDato: doc.urlConsulta }] : []));
     if (v.offline) L.push({ tx: 'Venta registrada sin conexión', al: 'c' });
     L.push({ hr: 1 }, { tx: e.pos?.pieTicket || '', al: 'c' });
     return L;

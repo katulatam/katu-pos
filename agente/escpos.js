@@ -30,13 +30,27 @@ function tiquete(lineas, { columnas = 48, cajon = false } = {}) {
   const txt = s => b.push(codificar(s), Buffer.from([0x0A]));
   for (const l of lineas || []) {
     if (l.hr) { txt('-'.repeat(columnas)); continue; }
-    if (l.qr || l.qrDato) continue;                                             // las imágenes solo salen por navegador
+    if (l.qr) continue;                                                         // las imágenes solo salen por navegador
+    if (l.qrDato) { b.push(Buffer.from([0x1B, 0x61, 1]), codigoQR(l.qrDato), Buffer.from([0x0A])); continue; }
     const cols = l.g ? Math.floor(columnas / 2) : columnas;
     b.push(Buffer.from([0x1B, 0x61, l.al === 'c' ? 1 : l.al === 'r' ? 2 : 0, 0x1B, 0x45, l.b ? 1 : 0, 0x1D, 0x21, l.g ? 0x11 : 0x00]));
     (l.d !== undefined ? dosColumnas(l.d, l.v, cols) : partir(l.tx, cols)).forEach(txt);
   }
-  b.push(Buffer.from([0x1B, 0x61, 0, 0x1B, 0x45, 0, 0x1D, 0x21, 0, 0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x42, 0x00])); // avance y corte
+  b.push(Buffer.from([0x1B, 0x61, 0, 0x1B, 0x45, 0, 0x1D, 0x21, 0, 0x0A, 0x0A, 0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x42, 0x00])); // avance (5 líneas) y corte
   return Buffer.concat(b);
 }
 
-module.exports = { tiquete, codificar, partir, dosColumnas, CAJON };
+// Código QR nativo de la impresora (ESC/POS GS ( k, modelo 2), p. ej. la consulta de la factura en la DIAN
+function codigoQR(texto, tamano = 6) {
+  const datos = Buffer.from(String(texto), 'utf8');
+  const n = datos.length + 3;
+  return Buffer.concat([
+    Buffer.from([0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]),       // modelo 2
+    Buffer.from([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, tamano]),           // tamaño del módulo
+    Buffer.from([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31]),             // corrección de errores M
+    Buffer.from([0x1D, 0x28, 0x6B, n & 0xFF, (n >> 8) & 0xFF, 0x31, 0x50, 0x30]), datos, // guardar datos
+    Buffer.from([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30]),             // imprimir
+  ]);
+}
+
+module.exports = { tiquete, codificar, partir, dosColumnas, codigoQR, CAJON };

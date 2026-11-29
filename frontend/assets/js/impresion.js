@@ -38,7 +38,7 @@
       o.push(op('text', limpiar(l.tx)));
     }
     tamano('1');
-    o.push(op('feed', '4'), op('cut', '0'));
+    o.push(op('feed', '6'), op('cut', '0')); // margen para que el corte no toque el QR
     if (cajon) o.push(op('cajon', PULSO_CAJON));
     return o;
   }
