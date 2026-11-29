@@ -96,6 +96,8 @@ const empresaSchema = new mongoose.Schema({
     contenidoEtiqueta:     { type: String, enum: ['peso', 'precio'], default: 'peso' },
     pieTicket:             { type: String, default: '¡Gracias por tu compra!' },
     arqueoCiego:           { type: Boolean, default: true },
+    vistaCatalogo:         { type: String, enum: ['chica', 'media', 'grande', 'foto'], default: 'chica' }, // tamaño de las tarjetas en la caja
+    vistaLibre:            { type: Boolean, default: true },  // cada caja puede cambiar el tamaño (si no, manda el administrador)
   },
 
   // Medios activos (los disponibles salen del país). `canales`: caja, domicilio, kiosco

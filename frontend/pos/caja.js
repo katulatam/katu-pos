@@ -40,7 +40,7 @@
     $('dEmpresa').textContent = D.empresa.nombre; $('dCaja').textContent = `${D.sede.nombre} · ${D.caja.nombre}`;
     $('bPedidos').hidden = !D.empresa.modulos.domicilios;
     $('balanza').hidden = D.caja.bascula?.modo === 'ninguna';
-    pintarRiel(); pintarProductos(); pintar();
+    aplicarVista(); pintarRiel(); pintarProductos(); pintar();
     await equipos.configurar(D.caja);
     try { const g = await bd.leer('venta:' + idCaja); if (g?.lineas?.length) { V = { ...nueva(), ...g }; pintar(); } } catch {}
     contarCola(); sincronizar();
@@ -88,6 +88,25 @@
       return `<button class="prod ${agotado(p) ? 'agotado' : ''} ${bloqueado(p) ? 'bloq' : ''}" data-p="${p._id}" style="--c:${esc(c.color || '#05C3DD')}" ${bloqueado(p) ? 'aria-disabled="true" title="Agotado: no se puede vender"' : ''}><span class="pic">${p.imagenUrl ? `<img src="${esc(p.imagenMini || p.imagenUrl)}" alt="" loading="lazy">` : `<i class="fa-solid ${esc(c.icono || 'fa-box')}"></i>`}</span>${agotado(p) ? '<span class="ag">Agotado</span>' : p.stock != null ? `<span class="st ${p.stock <= p.minimo ? 'bajo' : ''}">${fq(Motor.r3(p.stock))}</span>` : ''}${pr ? `<span class="pr">${esc(pr.tipo === 'porcentaje' ? `−${pr.valor}%` : pr.tipo === 'nxm' ? `${pr.lleva}×${pr.paga}` : 'Oferta')}</span>` : ''}<span class="nm">${esc(p.nombre)}</span><span class="pv">${$$(p.precio)}${p.tipo === 'peso' ? ` <small>/${esc(p.unidad)}</small>` : ''}</span></button>`;
     }).join('') || `<div class="vacio"><i class="fa-solid fa-magnifying-glass"></i>No hay productos con esa búsqueda.</div>`;
   }
+  // Tamaño de las tarjetas: el administrador fija el de la empresa y decide si
+  // cada equipo puede cambiarlo (una tablet pequeña no es un monitor de 24")
+  const VISTAS = ['chica', 'media', 'grande', 'foto'];
+  function marcarVista(v) {
+    $('rejilla').dataset.vista = v;
+    document.querySelectorAll('#vista button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  }
+  function aplicarVista() {
+    const pos = D.empresa.pos || {}, libre = pos.vistaLibre !== false;
+    const empresa = VISTAS.includes(pos.vistaCatalogo) ? pos.vistaCatalogo : 'chica';
+    // La elección del equipo vale mientras el administrador no cambie la de la empresa
+    const propia = localStorage.getItem('katu_pos_vista_base') === empresa ? localStorage.getItem('katu_pos_vista') : null;
+    $('vista').hidden = !libre;
+    marcarVista(libre && VISTAS.includes(propia) ? propia : empresa);
+  }
+  $('vista').onclick = e => {
+    const b = e.target.closest('button'); if (!b || !VISTAS.includes(b.dataset.v)) return;
+    localStorage.setItem('katu_pos_vista', b.dataset.v); localStorage.setItem('katu_pos_vista_base', VISTAS.includes(D.empresa.pos?.vistaCatalogo) ? D.empresa.pos.vistaCatalogo : 'chica'); marcarVista(b.dataset.v); pintarProductos();
+  };
   $('rejilla').onclick = e => { const b = e.target.closest('.prod'); if (b) agregar(idx.id.get(b.dataset.p)); };
   $('buscar').oninput = pintarProductos;
   $('buscar').onkeydown = e => {
@@ -556,7 +575,7 @@
       if (!antes && enLinea) refrescar();
     } finally { sinc = false; }
   }
-  async function refrescar() { const r = await api('/pos/arranque/' + idCaja); if (!r.success) return; D = r.data; await bd.guardar('arranque:' + idCaja, D); indexar(); V.lineas.forEach(l => { const p = idx.id.get(l.producto); if (p && !l.brutoFijo) { const pr = (p.presentaciones || []).find(x => x._id === l.presentacion); l.precioUnitario = pr ? pr.precio : p.precio; } }); pintarRiel(); pintarProductos(); pintar(); }
+  async function refrescar() { const r = await api('/pos/arranque/' + idCaja); if (!r.success) return; D = r.data; await bd.guardar('arranque:' + idCaja, D); indexar(); V.lineas.forEach(l => { const p = idx.id.get(l.producto); if (p && !l.brutoFijo) { const pr = (p.presentaciones || []).find(x => x._id === l.presentacion); l.precioUnitario = pr ? pr.precio : p.precio; } }); aplicarVista(); pintarRiel(); pintarProductos(); pintar(); }
   window.addEventListener('online', sincronizar); window.addEventListener('offline', () => conexion(false));
   $('red').onclick = async () => {
     const l = await contarCola();

@@ -85,9 +85,28 @@
 /* Ventanas táctiles */
 .ap-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; max-height: 58dvh; overflow-y: auto; padding: 2px; }
 .ap-rejilla button { min-height: 120px; border-radius: 18px; background: var(--f2); border: 1px solid var(--linea); padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 8px; font-weight: 600; font-size: 15.5px; }
-.ap-rejilla button i { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--c, var(--cian)) 16%, transparent); color: var(--c, var(--cian)); font-size: 19px; }
-.ap-rejilla button img { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; }
+.ap-rejilla button { position: relative; overflow: hidden; }
+.ap-rejilla .pic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--c, var(--cian)) 16%, transparent); color: var(--c, var(--cian)); font-size: 19px; overflow: hidden; flex-shrink: 0; }
+.ap-rejilla .pic img { width: 100%; height: 100%; object-fit: cover; }
+.ap-rejilla .nm { line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ap-rejilla button small { margin-top: auto; font-family: var(--titulo); font-weight: 700; font-size: 15px; color: var(--t2); }
+
+/* Tamaño de las tarjetas (lo fija el administrador en Configuración) */
+.ap-rejilla[data-vista="media"]  { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.ap-rejilla[data-vista="grande"] { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.ap-rejilla[data-vista="media"] button, .ap-rejilla[data-vista="grande"] button { padding: 0 0 14px; }
+.ap-rejilla[data-vista="media"] .pic, .ap-rejilla[data-vista="grande"] .pic { width: 100%; height: 140px; border-radius: 0; font-size: 40px; }
+.ap-rejilla[data-vista="grande"] .pic { height: 196px; font-size: 54px; }
+.ap-rejilla[data-vista="media"] .pic img, .ap-rejilla[data-vista="grande"] .pic img { object-fit: contain; background: #fff; }
+.ap-rejilla[data-vista="media"] .nm, .ap-rejilla[data-vista="grande"] .nm, .ap-rejilla[data-vista="media"] small, .ap-rejilla[data-vista="grande"] small { margin-left: 14px; margin-right: 14px; }
+.ap-rejilla[data-vista="grande"] .nm { font-size: 17px; } .ap-rejilla[data-vista="grande"] small { font-size: 18px; }
+.ap-rejilla[data-vista="foto"] { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.ap-rejilla[data-vista="foto"] button { aspect-ratio: 1; padding: 0 14px 14px; justify-content: flex-end; gap: 4px; }
+.ap-rejilla[data-vista="foto"] .pic { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; font-size: 60px; padding-bottom: 54px; }
+.ap-rejilla[data-vista="foto"] button:has(img)::before { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(to top, rgba(4,10,22,.86), rgba(4,10,22,.5) 55%, transparent); z-index: 1; pointer-events: none; }
+.ap-rejilla[data-vista="foto"] .nm, .ap-rejilla[data-vista="foto"] small { position: relative; z-index: 2; margin-top: 0; }
+.ap-rejilla[data-vista="foto"] .nm { font-size: 16.5px; } .ap-rejilla[data-vista="foto"] small { font-size: 18px; }
+.ap-rejilla[data-vista="foto"] button:has(img) .nm, .ap-rejilla[data-vista="foto"] button:has(img) small { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
 .ap-pin { display: flex; justify-content: center; gap: 14px; margin: 6px 0 4px; } .ap-pin span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--linea2); } .ap-pin span.on { background: var(--cian); border-color: var(--cian); }
 .ap-peso { text-align: center; padding: 10px 0; } .ap-peso .kg { font-family: var(--titulo); font-weight: 800; font-size: 80px; letter-spacing: -3px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--t3); } .ap-peso.estable .kg { color: var(--verde); } .ap-peso .im { font-family: var(--titulo); font-size: 26px; font-weight: 700; color: var(--t2); margin-top: 8px; }
 

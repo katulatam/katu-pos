@@ -14,7 +14,7 @@ exports.obtener = manejar(async req => {
 // Lo que puede cambiar el administrador de la empresa (nunca módulos, país ni slug)
 const CAMPOS = ['nombre', 'razonSocial', 'idFiscal', 'correo', 'telefono', 'direccion', 'ciudad', 'logoUrl', 'color', 'zonaHoraria'];
 const GRUPOS = {
-  pos: ['permitirStockNegativo', 'descuentoMaxCajero', 'redondearEfectivo', 'prefijosBascula', 'contenidoEtiqueta', 'pieTicket', 'arqueoCiego'],
+  pos: ['permitirStockNegativo', 'descuentoMaxCajero', 'redondearEfectivo', 'prefijosBascula', 'contenidoEtiqueta', 'pieTicket', 'arqueoCiego', 'vistaCatalogo', 'vistaLibre'],
   domicilios: ['recogerEnTienda', 'minutosPreparacion', 'mensajeCerrado'],
   gamificacion: ['montoPorPunto', 'valorPunto', 'minimoRedimir', 'maxPctRedimir', 'niveles', 'ruleta', 'metaDiariaCajero'],
   facturacion: ['facturarConsumidorFinal'],

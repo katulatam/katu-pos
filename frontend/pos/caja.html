@@ -24,8 +24,14 @@
   </header>
   <nav class="panel riel" id="riel" aria-label="Categorías"></nav>
   <section class="centro">
-    <div class="panel buscar"><i class="fa-solid fa-barcode"></i><input id="buscar" placeholder="Escanea o busca por nombre, código o PLU" autocomplete="off" spellcheck="false" aria-label="Buscar producto"><kbd class="oc">F2</kbd></div>
-    <div class="rejilla" id="rejilla"></div>
+    <div class="panel buscar"><i class="fa-solid fa-barcode"></i><input id="buscar" placeholder="Escanea o busca por nombre, código o PLU" autocomplete="off" spellcheck="false" aria-label="Buscar producto"><kbd class="oc">F2</kbd>
+      <div class="vista" id="vista" role="radiogroup" aria-label="Tamaño de las tarjetas">
+        <button data-v="chica" role="radio" title="Compacto: más productos en pantalla"><i class="fa-solid fa-grip"></i></button>
+        <button data-v="media" role="radio" title="Mediano: foto y nombre"><i class="fa-solid fa-table-cells"></i></button>
+        <button data-v="grande" role="radio" title="Grande: foto destacada"><i class="fa-solid fa-table-cells-large"></i></button>
+        <button data-v="foto" role="radio" title="Solo foto: la imagen ocupa toda la tarjeta"><i class="fa-solid fa-image"></i></button>
+      </div></div>
+    <div class="rejilla" id="rejilla" data-vista="chica"></div>
   </section>
   <aside class="panel tiquete" id="tiquete">
     <button class="cli" id="cli"></button>

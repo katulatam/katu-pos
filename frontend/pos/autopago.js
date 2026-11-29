@@ -176,10 +176,12 @@
 
   // ── Productos sin código y báscula del kiosco ────────────────────────────
   const sinCodigo = () => D.productos.filter(p => (p.tipo === 'peso' && conBascula()) || (!p.codigo && p.tipo !== 'peso' && !(p.presentaciones || []).some(x => x.codigo)));
+  // Tamaño de las tarjetas: el que fijó el administrador para la empresa
+  const vistaCatalogo = () => ['chica', 'media', 'grande', 'foto'].includes(D.empresa.pos?.vistaCatalogo) ? D.empresa.pos.vistaCatalogo : 'chica';
   function panelSinCodigo() {
     const ps = sinCodigo();
-    const tarjeta = p => { const c = D.cats.get(p.categoria) || {}; return `<button data-p="${p._id}" style="--c:${esc(c.color || '#05C3DD')}">${p.imagenUrl ? `<img src="${esc(p.imagenUrl)}" alt="">` : `<i class="fa-solid ${esc(c.icono || 'fa-box')}"></i>`}${esc(p.nombre)}<small>${$$(p.precio)}${p.tipo === 'peso' ? ' / ' + esc(p.unidad) : ''}</small></button>`; };
-    const w = ventana({ clase: 'xl', titulo: '<span>Productos sin código</span>', html: `<div class="c"><input class="in" id="bq" placeholder="Busca por nombre" autocomplete="off"><div class="ap-rejilla" id="rj">${ps.map(tarjeta).join('') || '<p class="nota">No hay productos sin código.</p>'}</div></div>` });
+    const tarjeta = p => { const c = D.cats.get(p.categoria) || {}; return `<button data-p="${p._id}" style="--c:${esc(c.color || '#05C3DD')}"><span class="pic">${p.imagenUrl ? `<img src="${esc(p.imagenMini || p.imagenUrl)}" alt="" loading="lazy">` : `<i class="fa-solid ${esc(c.icono || 'fa-box')}"></i>`}</span><span class="nm">${esc(p.nombre)}</span><small>${$$(p.precio)}${p.tipo === 'peso' ? ' / ' + esc(p.unidad) : ''}</small></button>`; };
+    const w = ventana({ clase: 'xl', titulo: '<span>Productos sin código</span>', html: `<div class="c"><input class="in" id="bq" placeholder="Busca por nombre" autocomplete="off"><div class="ap-rejilla" id="rj" data-vista="${vistaCatalogo()}">${ps.map(tarjeta).join('') || '<p class="nota">No hay productos sin código.</p>'}</div></div>` });
     w.q('#bq').oninput = () => { const st = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), q = st(w.q('#bq').value.trim()); w.q('#rj').innerHTML = ps.filter(p => st(p.nombre).includes(q)).map(tarjeta).join('') || '<p class="nota">Sin resultados.</p>'; };
     w.q('#rj').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const p = idx.id.get(b.dataset.p); w.cerrar(); p.tipo === 'peso' ? pesar(p) : agregar(p); };
   }
