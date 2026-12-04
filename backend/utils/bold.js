@@ -28,7 +28,10 @@ function cliente(cfg) {
 function errorBold(e) {
   const err = e.response?.data?.errors?.[0];
   const textos = { AP003: 'Ese medio de pago no está activo en tu cuenta Bold', AP004: 'El datáfono no está vinculado a la cuenta Bold o no tiene activas las Conexiones API', AP005: 'Faltan datos para Bold', AP006: 'Bold rechazó el formato del cobro', AP002: 'Bold rechazó los impuestos del cobro' };
-  if (e.response?.status === 401 || e.response?.status === 403) return new ErrorApi('Bold no aceptó la llave: revísala en Kioscos y datáfonos', 400);
+  if (e.response?.status === 401 || e.response?.status === 403) {
+    const d = e.response.data, msg = typeof d === 'string' ? d : d?.message || d?.error || err?.message || '';
+    return new ErrorApi(`Bold no aceptó la llave (HTTP ${e.response.status}${msg ? ': ' + String(msg).slice(0, 160) : ''}). Usa la llave de identidad de "API datáfono" (no la secreta ni la del botón de pagos)`, 400);
+  }
   if (err) return new ErrorApi(`${textos[err.code] || 'Bold rechazó el cobro'} (${err.code}${err.message ? ': ' + err.message : ''})`, 400);
   return new ErrorApi('Bold no respondió. Intenta de nuevo o registra el pago a mano.', 502);
 }
