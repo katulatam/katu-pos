@@ -24,7 +24,7 @@ exports.tablero = manejar(async req => {
   return { pedidos: activos.map(vista), hoy, domiciliarios: repartidores.map(d => ({ ...d, ubicacion: carga[d._id] ? d.ubicacion : null, enRuta: carga[d._id] || 0 })) };
 });
 exports.listar = manejar(async req => (await Pedido.find({ empresa: req.empresa._id, createdAt: rangoUtc(req.empresa, req.query.desde, req.query.hasta), ...(req.query.estado && { estado: req.query.estado }) }).populate('domiciliario', 'nombre').populate('sede', 'nombre').sort({ createdAt: -1 }).limit(500).lean()).map(vista));
-exports.detalle = manejar(async req => vista(await uno(req)));
+exports.detalle = manejar(async req => { const p = await uno(req); if (p.domiciliario) p.domiciliario = await Usuario.findById(p.domiciliario).select('nombre telefono').lean(); return vista(p); });
 exports.crear = manejar(async (req, res) => { const p = await pedidos.crear({ empresa: req.empresa, pais: req.pais, body: req.body, canal: 'telefono', usuario: req.usuario }); res.status(201); return vista(p); });
 exports.cotizar = manejar(req => pedidos.cotizar(req.empresa, req.pais, req.body, Number(req.body.total) || 0));
 exports.alistar = manejar(async req => {

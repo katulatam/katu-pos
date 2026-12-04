@@ -655,7 +655,8 @@
   function pedido(p, domis) {
     const sig = { recibido: ['preparando', 'Empezar a preparar'], preparando: ['listo', 'Marcar listo'], listo: p.tipo === 'recoger' ? ['entregado', 'Entregar y facturar'] : ['en_camino', 'Despachar'] }[p.estado];
     const edit = ['recibido', 'preparando'].includes(p.estado) && !p.pagado;
-    const w = ventana({ titulo: `${esc(p.numero)} — ${esc(p.contacto.nombre)}`, clase: 'l', html: `<div class="c"><p class="nota">${esc(p.contacto.telefono)}${p.entrega ? ` · ${esc([p.entrega.direccion, p.entrega.detalle].filter(Boolean).join(', '))}` : ''}${p.entrega?.notas ? ` · ${esc(p.entrega.notas)}` : ''}</p><div class="lista">${p.items.map(i => `<div class="fila"><span class="d"><b>${esc(i.nombre)}</b><small>Pidió ${fq(i.cantidad, i.porPeso)} ${i.porPeso ? esc(i.unidad) : ''}${i.nota ? ` · ${esc(i.nota)}` : ''}</small></span>${edit ? `<input class="in" style="width:120px" data-it="${i._id}" inputmode="decimal" placeholder="${i.porPeso ? 'peso real' : ''}" value="${i.cantidadReal ?? (i.porPeso ? '' : i.cantidad)}">${i.porPeso ? `<button class="ico" data-pz="${i._id}" title="Tomar de la báscula"><i class="fa-solid fa-weight-scale"></i></button>` : ''}` : `<span class="num">${$$(i.total)}</span>`}</div>`).join('')}</div>${p.estado === 'listo' && p.tipo !== 'recoger' ? `<div><label class="k">Domiciliario</label><select class="in" id="dm">${domis.map(d => `<option value="${d._id}" ${d._id === p.domiciliario?._id ? 'selected' : ''}>${esc(d.nombre)}${d.enRuta ? ` (${d.enRuta} en ruta)` : d.disponible ? '' : ' (no disponible)'}</option>`).join('')}</select></div>` : ''}<div class="fila"><span class="d"><small>Domicilio ${$$(p.domicilio)} · ${esc(D.medios.find(m => m.codigo === p.medioPago)?.nombre || p.medioPago)}${p.pagaCon ? ` · paga con ${$$(p.pagaCon)}` : ''}</small><b class="num">${$$(p.total)}</b></span></div></div>`, pie: `<button class="b2 peligro" data-c>Cancelar pedido</button>${edit ? '<button class="b2" data-a>Guardar pesos</button>' : ''}${sig ? `<button class="b1 sm" data-s>${sig[1]}</button>` : ''}` });
+    const w = ventana({ titulo: `${esc(p.numero)} — ${esc(p.contacto.nombre)}`, clase: 'l', html: `<div class="c"><p class="nota">${esc(p.contacto.telefono)}${p.entrega ? ` · ${esc([p.entrega.direccion, p.entrega.detalle].filter(Boolean).join(', '))}` : ''}${p.entrega?.notas ? ` · ${esc(p.entrega.notas)}` : ''}</p><div class="lista">${p.items.map(i => `<div class="fila"><span class="d"><b>${esc(i.nombre)}</b><small>Pidió ${fq(i.cantidad, i.porPeso)} ${i.porPeso ? esc(i.unidad) : ''}${i.nota ? ` · ${esc(i.nota)}` : ''}</small></span>${edit ? `<input class="in" style="width:120px" data-it="${i._id}" inputmode="decimal" placeholder="${i.porPeso ? 'peso real' : ''}" value="${i.cantidadReal ?? (i.porPeso ? '' : i.cantidad)}">${i.porPeso ? `<button class="ico" data-pz="${i._id}" title="Tomar de la báscula"><i class="fa-solid fa-weight-scale"></i></button>` : ''}` : `<span class="num">${$$(i.total)}</span>`}</div>`).join('')}</div>${p.estado === 'listo' && p.tipo !== 'recoger' ? `<div><label class="k">Domiciliario</label><select class="in" id="dm">${domis.map(d => `<option value="${d._id}" ${d._id === p.domiciliario?._id ? 'selected' : ''}>${esc(d.nombre)}${d.enRuta ? ` (${d.enRuta} en ruta)` : d.disponible ? '' : ' (no disponible)'}</option>`).join('')}</select></div>` : ''}<div class="fila"><span class="d"><small>Domicilio ${$$(p.domicilio)} · ${esc(D.medios.find(m => m.codigo === p.medioPago)?.nombre || p.medioPago)}${p.pagaCon ? ` · paga con ${$$(p.pagaCon)}` : ''}</small><b class="num">${$$(p.total)}</b></span></div></div>`, pie: `<button class="b2 peligro" data-c>Cancelar pedido</button><button class="b2" data-o><i class="fa-solid fa-print"></i> Orden</button>${edit ? '<button class="b2" data-a>Guardar pesos</button>' : ''}${sig ? `<button class="b1 sm" data-s>${sig[1]}</button>` : ''}` });
+    w.q('[data-o]').onclick = () => imprimirOrden(p._id);
     const items = () => w.qq('[data-it]').filter(i => i.value.trim() !== '').map(i => ({ item: i.dataset.it, cantidad: numPeso(i.value) }));
     const guardar = async () => { const r = await api(`/pedidos/${p._id}/alistar`, { metodo: 'PUT', body: { items: items() } }); if (!r.success) toast(r.error, 'mal'); return r.success; };
     w.el.addEventListener('click', e => { const b = e.target.closest('[data-pz]'); if (b) { if (equipos.estado.bascula === 'on' && equipos.peso.estable && equipos.peso.kg > 0) w.q(`[data-it="${b.dataset.pz}"]`).value = equipos.peso.kg; else toast('La báscula no tiene un peso estable', 'mal'); } });
@@ -664,8 +665,39 @@
       if (edit && items().length && !(await guardar())) return;
       const r = await api(`/pedidos/${p._id}/estado`, { metodo: 'PUT', body: { estado: sig[0], domiciliario: w.q('#dm')?.value, turno: sig[0] === 'entregado' ? D.turno?._id : undefined } });
       if (!r.success) return toast(r.error, 'mal'); w.cerrar(); toast('Pedido actualizado'); verPedidos();
+      // Al quedar listo se imprime la orden que viaja con el domicilio (con pesos y total reales)
+      if (sig[0] === 'listo' && p.tipo === 'domicilio' && D.caja.impresora?.automatica && D.caja.impresora?.modo !== 'ninguna') imprimirOrden(p._id);
     });
     w.q('[data-c]').onclick = () => { const x = ventana({ titulo: 'Cancelar pedido', html: `<div class="c">${p.pagado ? '<p class="nota mal">El cliente ya pagó: debes devolverle el dinero por la pasarela.</p>' : ''}<input class="in" placeholder="Motivo" autofocus></div>`, pie: '<button class="b1 sm" data-s>Cancelar pedido</button>' }); x.q('[data-s]').onclick = async () => { const r = await api(`/pedidos/${p._id}/estado`, { metodo: 'PUT', body: { estado: 'cancelado', motivo: x.q('input').value } }); if (!r.success) return toast(r.error, 'mal'); x.cerrar(); w.cerrar(); verPedidos(); }; };
+  }
+  // Orden de despacho: lo que el domiciliario necesita para entregar y cobrar. No es la factura
+  // (se emite al entregar) y nunca lleva el PIN del cliente.
+  async function imprimirOrden(id) {
+    const r = await api('/pedidos/' + id); if (!r.success) return toast(r.error, 'mal');
+    equipos.imprimir(ordenDespacho(r.data));
+  }
+  function ordenDespacho(p) {
+    const e = D.empresa, L = [], f = d => new Date(d).toLocaleString(D.pais.locale, { timeZone: e.zonaHoraria, dateStyle: 'short', timeStyle: 'short' });
+    L.push({ tx: p.tipo === 'recoger' ? 'PEDIDO PARA RECOGER' : 'ORDEN DE DOMICILIO', al: 'c', b: 1, g: 1 }, { tx: e.nombre, al: 'c' }, { hr: 1 });
+    L.push({ d: 'Pedido', v: p.numero, b: 1 }, { d: 'Fecha', v: f(p.createdAt) });
+    if (p.domiciliario?.nombre) L.push({ d: 'Domiciliario', v: p.domiciliario.nombre });
+    L.push({ hr: 1 }, { tx: 'CLIENTE', b: 1 }, { tx: p.contacto?.nombre || '' });
+    if (p.contacto?.telefono) L.push({ d: 'Tel.', v: p.contacto.telefono });
+    if (p.entrega?.direccion) { L.push({ tx: p.entrega.direccion, b: 1 }); if (p.entrega.detalle) L.push({ tx: p.entrega.detalle }); }
+    if (p.entrega?.notas) L.push({ tx: 'Indicaciones: ' + p.entrega.notas });
+    if (p.tipo === 'domicilio' && p.entrega?.lat && p.entrega?.lng) L.push({ qrDato: `https://www.google.com/maps/dir/?api=1&destination=${p.entrega.lat},${p.entrega.lng}` }, { tx: 'Escanea para abrir la ruta', al: 'c' });
+    L.push({ hr: 1 });
+    p.items.filter(i => (i.cantidadReal ?? i.cantidad) > 0).forEach(i => { const q = i.cantidadReal ?? i.cantidad; L.push({ tx: i.nombre }); L.push({ d: `  ${fq(q, i.porPeso)}${i.porPeso ? ' ' + i.unidad : ''} x ${$(i.precioUnitario)}`, v: $(i.total) }); if (i.nota) L.push({ tx: '  Nota: ' + i.nota }); });
+    L.push({ hr: 1 }, { d: 'Productos', v: $(p.totalProductos) });
+    if (p.domicilio) L.push({ d: 'Domicilio', v: $(p.domicilio) });
+    L.push({ d: 'TOTAL', v: $(p.total), b: 1, g: 1 }, { hr: 1 });
+    if (p.pagado) L.push({ tx: 'PAGADO - no cobrar', al: 'c', b: 1, g: 1 });
+    else if (p.tipoPago === 'efectivo') { L.push({ d: 'COBRAR EN EFECTIVO', v: $(p.total), b: 1 }); if (p.pagaCon > p.total) L.push({ d: 'Paga con', v: $(p.pagaCon) }, { d: 'Llevar cambio', v: $(p.pagaCon - p.total), b: 1 }); }
+    else L.push({ d: 'COBRAR CON ' + (p.tipoPago === 'datafono' ? 'DATAFONO' : String(p.medioPago || '').toUpperCase()), v: $(p.total), b: 1 });
+    const a = p.adquiriente?.documento ? p.adquiriente : null;
+    L.push({ d: 'Factura', v: a ? 'A su nombre' : 'Consumidor final' }); if (a) L.push({ tx: `${a.nombre} - ${a.documento}` });
+    L.push({ hr: 1 }, { tx: 'Pide al cliente su PIN de entrega.', al: 'c' }, { tx: 'Este documento no es factura: la factura se emite al entregar.', al: 'c' });
+    return L;
   }
   async function liquidar() {
     const r = await api('/pedidos/por-liquidar'); if (!r.success) return toast(r.error, 'mal');
