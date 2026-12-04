@@ -38,7 +38,7 @@ exports.arranque = manejar(async req => {
     Existencia.find({ sede: caja.sede }).select('producto cantidad reservado').lean(),
     ventas.promosVigentes(req.empresa),
     req.empresa.modulos?.gamificacion ? Recompensa.find({ empresa: e, activo: true }).sort({ puntos: 1 }).lean() : [],
-    Dispositivo.find({ empresa: e, caja: caja._id, activo: true }).select('nombre tipo').lean(),
+    Dispositivo.find({ empresa: e, caja: caja._id, activo: true }).select('nombre tipo proveedor').lean(),
   ]);
   const ex = new Map(existencias.map(x => [String(x.producto), x.cantidad - x.reservado]));
   const em = req.empresa;

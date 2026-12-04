@@ -1161,3 +1161,71 @@ test('promociones: exclusiones, protección del margen y resultados', async () =
   assert.equal(res.porDia.length, 1);
   no(await api('caja', 'GET', `/promociones/${p._id}/resultados`), 403);
 });
+
+test('datáfono Bold: llave, terminales, cobro al datáfono, webhook firmado, consulta de respaldo y aprobado tarde', async () => {
+  const llamadas = []; let notif = [];
+  const bold = http.createServer((req, res) => {
+    let b = ''; req.on('data', c => { b += c; }).on('end', () => {
+      llamadas.push({ m: req.method, u: req.url, auth: req.headers.authorization, body: b ? JSON.parse(b) : null });
+      res.setHeader('Content-Type', 'application/json');
+      if (req.headers.authorization !== 'x-api-key llave-prueba') { res.statusCode = 401; return res.end('{}'); }
+      if (req.url === '/payments/binded-terminals') return res.end(JSON.stringify({ payload: { available_terminals: [{ terminal_model: 'N86', terminal_serial: 'N860W000001', status: 'BINDED', name: 'SPRO0001' }] }, errors: [] }));
+      if (req.url === '/payments/payment-methods') return res.end(JSON.stringify({ payload: { payment_methods: [{ name: 'POS', enabled: true }] }, errors: [] }));
+      if (req.url === '/payments/app-checkout') { res.statusCode = 201; return res.end(JSON.stringify({ payload: { integration_id: 'int-1' }, errors: [] })); }
+      if (req.url.startsWith('/payments/webhook/notifications/')) return res.end(JSON.stringify({ notifications: notif }));
+      res.statusCode = 404; res.end('{}');
+    });
+  });
+  await new Promise(r => bold.listen(0, r));
+  process.env.BOLD_API_URL = `http://127.0.0.1:${bold.address().port}`;
+  try {
+    const raiz = base.replace('/api/v1', '');
+    const e = await M('Empresa').findOne({ slug: 'orbita' }).lean();
+    no(await api('mx', 'PUT', '/dispositivos/bold', { llave: 'x' }), 400);                 // solo Colombia
+    const g = ok(await api('admin', 'PUT', '/dispositivos/bold', { llave: 'llave-prueba', secreto: 'secreto-bold', ambiente: 'pruebas', correo: 'Vendedor@Orbita.demo' }));
+    assert.equal(g.terminales[0].serial, 'N860W000001');
+    const v = ok(await api('admin', 'GET', '/dispositivos/bold'));
+    assert.deepEqual([v.llaveConfigurada, v.secretoConfigurado, v.correo, v.webhook], [true, true, 'vendedor@orbita.demo', `https://app.katupos.test/api/v1/bold/webhook/${e._id}`]);
+    assert.ok(!JSON.stringify(v).includes('llave-prueba'));
+    const t = ok(await api('admin', 'GET', '/dispositivos/bold/terminales'));
+    const d = ok(await api('admin', 'POST', '/dispositivos', { nombre: 'Bold 1', tipo: 'terminal', proveedor: 'bold', serial: t.terminales[0].serial, modelo: 'N86', caja: ctx.co.caja._id }));
+    assert.ok(!d.secret);
+    no(await api('admin', 'POST', '/dispositivos', { nombre: 'Bold 2', tipo: 'terminal', proveedor: 'bold', serial: 'N860W000001' }), 400);
+
+    // Cobro: va al datáfono con nuestra referencia e impuestos
+    const c = ok(await api('caja', 'POST', '/cobros', { caja: ctx.co.caja._id, medio: 'datafono', monto: 13500, impuestos: { iva: 1900, inc: 0 } }));
+    assert.equal(c.cancelableEnEquipo, true);
+    const env = llamadas.find(x => x.u === '/payments/app-checkout').body;
+    assert.deepEqual([env.amount.total_amount, env.amount.currency, env.amount.taxes, env.terminal_serial, env.reference, env.user_email, env.payment_method], [13500, 'COP', [{ type: 'VAT', value: 1900 }], 'N860W000001', c.referencia, 'vendedor@orbita.demo', 'POS']);
+    no(await api('caja', 'POST', '/cobros', { caja: ctx.co.caja._id, medio: 'datafono', monto: 500 }), 409);   // un cobro a la vez
+
+    // Webhook: firma = HMAC-SHA256 hex del cuerpo en Base64
+    const enviar = (n, llave = 'secreto-bold') => { const cuerpo = JSON.stringify(n); return fetch(`${raiz}/api/v1/bold/webhook/${e._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-bold-signature': crypto.createHmac('sha256', llave).update(Buffer.from(cuerpo).toString('base64')).digest('hex') }, body: cuerpo }); };
+    const notificacion = (ref, type = 'SALE_APPROVED') => ({ id: uuid(), type, subject: 'PAY1', source: '/payments', spec_version: '1.0', data: { payment_id: 'PAY1', metadata: { reference: ref }, amount: { total: 11900 }, approval_number: '123456', payment_method: 'CARD', card: { brand: 'VISA', masked_pan: '451732******0019' }, integration: 'API_INTEGRATIONS' } });
+    assert.equal((await enviar(notificacion(c.referencia), 'otra')).status, 400);
+    assert.equal(ok(await api('caja', 'GET', '/cobros/' + c._id)).estado, 'pendiente');
+    assert.equal((await enviar(notificacion(c.referencia))).status, 200);
+    await new Promise(r => setTimeout(r, 100));
+    const a = ok(await api('caja', 'GET', '/cobros/' + c._id));
+    assert.deepEqual([a.estado, a.autorizacion, a.detalle], ['aprobado', '123456', 'VISA ****0019']);
+    assert.equal((await enviar(notificacion(c.referencia))).status, 200);                    // duplicado: no pasa nada
+    const venta = ok(await vender('co', 'caja', [{ producto: ctx.co.p('Café')._id, cantidad: 1 }], [{ medio: 'datafono', monto: 13500, cobro: c._id, referencia: a.autorizacion }])).venta;
+    assert.equal(venta.pagos[0].referencia, '123456');
+
+    // Consulta de respaldo (sin webhook): Bold devuelve la notificación por referencia
+    const c2 = ok(await api('caja', 'POST', '/cobros', { caja: ctx.co.caja._id, medio: 'datafono', monto: 5000 }));
+    notif = [notificacion(c2.referencia, 'SALE_REJECTED')];
+    assert.equal(ok(await api('caja', 'GET', '/cobros/' + c2._id)).estado, 'rechazado');
+    assert.ok(llamadas.some(x => x.u.startsWith(`/payments/webhook/notifications/${c2.referencia}`) && x.u.includes('is_external_reference=true')));
+
+    // Cancelado en la caja pero aprobado después en el datáfono: queda para revisar
+    const c3 = ok(await api('caja', 'POST', '/cobros', { caja: ctx.co.caja._id, medio: 'datafono', monto: 7000 }));
+    notif = [];
+    assert.equal(ok(await api('caja', 'POST', `/cobros/${c3._id}/cancelar`)).estado, 'cancelado');
+    assert.equal((await enviar(notificacion(c3.referencia))).status, 200);
+    await new Promise(r => setTimeout(r, 100));
+    const tarde = ok(await api('admin', 'GET', '/dispositivos/bold/aprobados-tarde'));
+    assert.deepEqual(tarde.map(x => x.referencia), [c3.referencia]);
+    assert.equal(ok(await api('caja', 'GET', '/cobros/' + c3._id)).estado, 'cancelado');
+  } finally { bold.close(); delete process.env.BOLD_API_URL; }
+});

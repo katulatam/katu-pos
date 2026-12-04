@@ -10,7 +10,7 @@ const cobroSchema = new mongoose.Schema({
   dispositivo: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispositivo' },
   referencia: { type: String, required: true, unique: true },
   medio:   { type: String, required: true },
-  proveedor: { type: String, required: true },   // katupay_nequi | katupay_tarjeta | simulado | terminal | kiosco
+  proveedor: { type: String, required: true },   // katupay_nequi | katupay_tarjeta | simulado | terminal | kiosco | bold
   monto:   { type: Number, required: true },
   recibido: { type: Number, default: 0 },        // kiosco: dinero introducido
   cambio:  { type: Number, default: 0 },
@@ -20,6 +20,10 @@ const cobroSchema = new mongoose.Schema({
   autorizacion: String,
   detalle:  String,
   eventos: [{ _id: false, txId: String, tipo: { type: String }, valor: Number, en: { type: Date, default: Date.now } }],
+  impuestos: { _id: false, iva: Number, inc: Number },   // bold: impuestos del cobro (prorrateados)
+  boldPagoId: String,
+  consultadoEn: Date,                                      // bold: última consulta de respaldo
+  aprobadoTarde: Boolean,                                  // se aprobó en el datáfono tras cancelar/vencer
   ventaUuid: String,
   creadoPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
   aprobadoEn: Date,

@@ -10,6 +10,10 @@ const dispositivoSchema = new mongoose.Schema({
   tipo:     { type: String, enum: ['kiosco_efectivo', 'terminal'], required: true },
   deviceId: { type: String, required: true, unique: true, uppercase: true },
   secret:   { type: String, required: true, select: false },   // 32 bytes hex
+  // katu: el equipo habla con /dispositivo/v1 · bold: datáfono Bold, Katú le envía el cobro por la API de Bold
+  proveedor: { type: String, enum: ['katu', 'bold'], default: 'katu' },
+  serial:   { type: String, default: '', trim: true },          // bold: terminal_serial
+  modelo:   { type: String, default: '', trim: true },          // bold: terminal_model (N86…)
   ultimaConexion: Date,
   activo:   { type: Boolean, default: true },
 }, { timestamps: true });

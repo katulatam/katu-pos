@@ -6,6 +6,7 @@ const Empresa = require('../models/Empresa');
 const Dispositivo = require('../models/Dispositivo');
 const { ErrorApi, mediosDe } = require('./contexto');
 const Motor = require('../../frontend/assets/js/motor');
+const bold = require('./bold');
 
 // Cobros que se confirman solos. Cada proveedor implementa crear/consultar/
 // cancelar; agregar uno nuevo (otro país, otro adquirente) es una entrada más
@@ -65,6 +66,9 @@ const PROVEEDORES = {
   // Datáfono / kiosco de efectivo: el equipo consulta y responde firmado (routes/dispositivo)
   terminal: { async crear() { return {}; }, async consultar(c) { return { estado: c.estado }; }, async cancelar() {} },
   kiosco:   { async crear() { return {}; }, async consultar(c) { return { estado: c.estado }; }, async cancelar() {} },
+  // Datáfono Bold: Katú le envía el cobro; el resultado llega por webhook (y consulta de respaldo).
+  // Bold no permite cancelar a distancia: el cajero lo cancela también en el datáfono.
+  bold: { crear: (c, equipo) => bold.crear(c, equipo), consultar: c => bold.consultar(c), async cancelar() {} },
   // Pruebas: se aprueba solo a los 5 segundos. Solo con MODO_DEMO fuera de producción.
   simulado: {
     async crear(c) { const u = `https://katu.me/demo/${c.referencia}`; return { urlPago: u, qrBase64: await _qr(u) }; },
@@ -73,7 +77,7 @@ const PROVEEDORES = {
   },
 };
 
-async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, usuario, canal = 'caja' }) {
+async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, usuario, canal = 'caja', impuestos }) {
   const m = mediosDe(empresa, pais, canal).find(x => x.codigo === medio);
   if (!m) throw new ErrorApi('El medio de pago no está activo');
   const valor = Motor.redondear(monto, pais.decimales);
@@ -89,6 +93,10 @@ async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, u
     // Un equipo atiende un cobro a la vez
     await Cobro.updateMany({ dispositivo: equipo._id, estado: 'pendiente', expiraEn: { $lt: new Date() } }, { estado: 'expirado' });
     if (await Cobro.exists({ dispositivo: equipo._id, estado: 'pendiente' })) throw new ErrorApi('El equipo está atendiendo otro cobro', 409);
+    if (equipo.proveedor === 'bold') {
+      if (pais.moneda !== 'COP') throw new ErrorApi('Los datáfonos Bold solo cobran en pesos colombianos');
+      proveedor = 'bold';
+    }
   } else if (m.tipo !== 'qr') throw new ErrorApi('Este medio de pago no genera cobro automático');
   if (proveedor.startsWith('katupay')) {
     const c = await _credenciales(empresa._id);
@@ -101,9 +109,10 @@ async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, u
     empresa: empresa._id, caja: caja?._id || caja, pedido, dispositivo: equipo?._id, medio, proveedor, monto: valor, creadoPor: usuario,
     referencia: `KP${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`.toUpperCase(),
     expiraEn: new Date(Date.now() + MINUTOS * 60000),
+    ...(proveedor === 'bold' && { impuestos: { iva: Motor.redondear(Math.max(0, Number(impuestos?.iva) || 0), pais.decimales), inc: Motor.redondear(Math.max(0, Number(impuestos?.inc) || 0), pais.decimales) } }),
   });
   try {
-    const r = await impl.crear(cobro);
+    const r = await impl.crear(cobro, equipo);
     if (r && Object.keys(r).length) { Object.assign(cobro, r); await cobro.save(); }
   } catch (e) {
     await Cobro.updateOne({ _id: cobro._id }, { estado: 'rechazado', detalle: e.message });
@@ -142,6 +151,6 @@ async function cancelar(empresaId, id) {
   return publico(nuevo || await Cobro.findById(id).lean());
 }
 
-const publico = c => ({ _id: c._id, referencia: c.referencia, medio: c.medio, proveedor: c.proveedor.startsWith('katupay') ? 'pasarela' : c.proveedor, monto: c.monto, recibido: c.recibido, cambio: c.cambio, estado: c.estado, qrBase64: c.qrBase64, urlPago: c.urlPago, autorizacion: c.autorizacion, detalle: c.detalle, expiraEn: c.expiraEn, usado: !!c.ventaUuid });
+const publico = c => ({ _id: c._id, referencia: c.referencia, medio: c.medio, proveedor: c.proveedor.startsWith('katupay') ? 'pasarela' : c.proveedor, monto: c.monto, recibido: c.recibido, cambio: c.cambio, estado: c.estado, qrBase64: c.qrBase64, urlPago: c.urlPago, autorizacion: c.autorizacion, detalle: c.detalle, expiraEn: c.expiraEn, usado: !!c.ventaUuid, aprobadoTarde: !!c.aprobadoTarde, cancelableEnEquipo: c.proveedor === 'bold' });
 
 module.exports = { crear, consultar, cancelar, publico, modoDemo };

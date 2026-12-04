@@ -429,13 +429,15 @@
     async function generar(m, monto, texto) {
       if (ocupado) return; ocupado = true;
       const P = w.q('#mp'); P.innerHTML = `<div class="qr" style="padding:50px 0"><div class="girando"></div><p class="nota">Conectando…</p></div>`;
-      const r = await api('/cobros', { metodo: 'POST', body: { caja: idCaja, medio: m.codigo, monto }, espera: 45000 });
+      // Impuestos de este cobro (proporcionales si se paga por partes): Bold los imprime en el comprobante
+      const imp = t => red(Object.entries(c.porTarifa || {}).filter(([k]) => k.startsWith(t)).reduce((a, [, x]) => a + x.impuesto, 0) * (c.total ? monto / c.total : 0));
+      const r = await api('/cobros', { metodo: 'POST', body: { caja: idCaja, medio: m.codigo, monto, impuestos: { iva: imp('IVA'), inc: imp('INC') } }, espera: 45000 });
       ocupado = false;
       if (!r.success) { toast(r.error, 'mal'); return elegir(m); }
       cobro = r.data;
       P.innerHTML = `<div class="falta"><span>${esc(m.nombre)}</span><b>${$$(monto)}</b></div><div class="qr">${cobro.qrBase64 ? `<img src="${esc(cobro.qrBase64)}" alt="Código QR de pago">` : '<div class="girando"></div>'}<p class="nota">${esc(texto)}</p><p class="nota num" id="rs"></p></div><button class="b2" id="cn">Cancelar este cobro</button>`;
       visor({ tipo: 'qr', total: $$(monto), medio: m.nombre, qr: cobro.qrBase64, texto });
-      P.querySelector('#cn').onclick = async () => { await soltarCobro(); if (medio) elegir(medio); };
+      P.querySelector('#cn').onclick = async () => { const enEquipo = cobro?.cancelableEnEquipo; await soltarCobro(); if (enEquipo) toast('Cancélalo también en el datáfono: Bold no permite cancelarlo desde aquí', 'mal'); if (medio) elegir(medio); };
       const fin = new Date(cobro.expiraEn).getTime();
       polling = setInterval(async () => {
         const rs = P.querySelector('#rs'); if (rs) { const s = Math.max(0, Math.round((fin - Date.now()) / 1000)); rs.textContent = cobro.recibido ? `Recibido ${$$(cobro.recibido)} de ${$$(monto)}` : `Vence en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }

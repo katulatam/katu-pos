@@ -27,6 +27,8 @@ app.use('/dispositivo/v1', require('./routes/dispositivo.routes'));
 // Webhook de Stripe: también necesita el cuerpo crudo para verificar la firma
 const registro = require('./routes/registro.routes');
 app.post('/api/v1/registro/stripe', express.raw({ type: '*/*', limit: '1mb' }), registro.webhook);
+// Webhook de los datáfonos Bold (firma sobre el cuerpo crudo)
+app.post('/api/v1/bold/webhook/:empresa', express.raw({ type: '*/*', limit: '200kb' }), require('./utils/bold').webhook);
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false }));
 if (process.env.NODE_ENV !== 'production') app.use(morgan('dev', { skip: () => process.env.NODE_ENV === 'test' }));

@@ -18,14 +18,44 @@
   if (!(await POS.listo)) return;
 
   const cajas = await datos('/cajas') || [];
-  document.querySelector('main').innerHTML = `<div class="head"><div><h1>Kioscos y datáfonos</h1><p>Equipos de cobro que se conectan solos a la nube. Cada uno firma sus peticiones con un secreto propio que solo se muestra al crearlo.</p></div><div class="acts"><button class="btn p" id="nv"><i class="fa-solid fa-plus"></i> Nuevo equipo</button></div></div><div class="card" id="t"></div>`;
+  const cfgBold = POS.pais?.moneda === 'COP' ? await datos('/dispositivos/bold') : null;
+  const bold = !!cfgBold?.disponible;
+  document.querySelector('main').innerHTML = `<div class="head"><div><h1>Kioscos y datáfonos</h1><p>Equipos de cobro que se conectan solos a la nube. Cada uno firma sus peticiones con un secreto propio que solo se muestra al crearlo.</p></div><div class="acts">${bold ? '<button class="btn" id="nb"><i class="fa-solid fa-credit-card"></i> Agregar datáfono Bold</button>' : ''}<button class="btn p" id="nv"><i class="fa-solid fa-plus"></i> Nuevo equipo</button></div></div><div id="tarde"></div><div class="card" id="t"></div>${bold ? '<div class="card"><header><h3>Datáfonos Bold</h3><div class="r"><button class="btn sm p" id="sb">Guardar y probar</button></div></header><div class="b"><p style="color:var(--muted);margin-bottom:12px">En panel.bold.co → Integraciones → Activar llaves → <b>API datáfono</b> copia la llave de identidad y la llave secreta (las de pruebas están en “Llaves de pruebas”). En el datáfono: Mi perfil → Preferencias de cobro → <b>Conexiones API</b>, actívalas y marca el equipo.</p><div id="fb"></div><p style="margin:14px 0 6px">URL del webhook (panel.bold.co → Integraciones → Webhooks; en pruebas regístrala como tipo “Sandbox”)</p><div class="mono" id="wh"></div><p id="eb" style="margin-top:10px"></p></div></div>' : ''}`;
   const campos = [{ k: 'nombre', l: 'Nombre', req: 1, w: 12 }, { k: 'tipo', l: 'Tipo', t: 'lista', w: 12, op: [['kiosco_efectivo', 'Kiosco de efectivo'], ['terminal', 'Datáfono integrado']] }, { k: 'caja', l: 'Caja', t: 'lista', w: 12, vacio: 'Sin caja', op: cajas.map(c => [c._id, c.nombre]) }];
   const secreto = d => modal({ titulo: 'Guarda estas credenciales', html: `<div class="aviso a" style="margin-bottom:14px"><i class="fa-solid fa-key"></i><span>El secreto no se vuelve a mostrar. Cópialo al equipo ahora.</span></div><p style="margin-bottom:6px">Device ID</p><div class="mono">${esc(d.deviceId)}</div><p style="margin:14px 0 6px">Secreto</p><div class="mono">${esc(d.secret)}</div>` });
-  async function cargar() { const d = await datos('/dispositivos'); if (!d) return; tabla($('t'), [{ t: 'Equipo', f: x => `<b>${esc(x.nombre)}</b><small>${esc(x.deviceId)}</small>` }, { t: 'Tipo', f: x => x.tipo === 'terminal' ? 'Datáfono' : 'Kiosco de efectivo' }, { t: 'Caja', f: x => esc(x.caja?.nombre || '—') }, { t: 'Conexión', f: x => x.ultimaConexion ? `<span class="bd ${Date.now() - new Date(x.ultimaConexion) < 120000 ? 'ok' : ''}">${fecha(x.ultimaConexion)}</span>` : 'Nunca' }, { t: 'Estado', f: x => si(x.activo) }, { t: '', n: 1, f: x => `<div class="ac"><button class="btn sm" data-r="${x._id}">Nuevo secreto</button><button class="btn sm" data-a="${x._id}">${x.activo ? 'Desactivar' : 'Activar'}</button></div>` }], d, { vacio: 'No hay equipos de cobro conectados', icono: 'fa-tablet-screen-button' });
+  async function cargar() { const d = await datos('/dispositivos'); if (!d) return; tabla($('t'), [{ t: 'Equipo', f: x => `<b>${esc(x.nombre)}</b><small>${esc(x.deviceId)}</small>` }, { t: 'Tipo', f: x => x.proveedor === 'bold' ? `Datáfono Bold<small>${esc(x.modelo)} · ${esc(x.serial)}</small>` : x.tipo === 'terminal' ? 'Datáfono' : 'Kiosco de efectivo' }, { t: 'Caja', f: x => esc(x.caja?.nombre || '—') }, { t: 'Conexión', f: x => x.proveedor === 'bold' ? 'Por la API de Bold' : x.ultimaConexion ? `<span class="bd ${Date.now() - new Date(x.ultimaConexion) < 120000 ? 'ok' : ''}">${fecha(x.ultimaConexion)}</span>` : 'Nunca' }, { t: 'Estado', f: x => si(x.activo) }, { t: '', n: 1, f: x => `<div class="ac"><button class="btn sm" data-k="${x._id}">Caja</button>${x.proveedor === 'bold' ? '' : `<button class="btn sm" data-r="${x._id}">Nuevo secreto</button>`}<button class="btn sm" data-a="${x._id}">${x.activo ? 'Desactivar' : 'Activar'}</button></div>` }], d, { vacio: 'No hay equipos de cobro conectados', icono: 'fa-tablet-screen-button' });
     document.querySelectorAll('[data-r]').forEach(b => { b.onclick = async () => { if (!await confirmar('Nuevo secreto', 'El equipo dejará de funcionar hasta que le pongas el nuevo.', 'Generar')) return; const r = await datos(`/dispositivos/${b.dataset.r}/regenerar`, 'POST', {}); if (r) secreto(r); }; });
+    document.querySelectorAll('[data-k]').forEach(b => { b.onclick = () => { const x = d.find(y => y._id === b.dataset.k); const m = modal({ clase: 's', titulo: 'Caja de ' + x.nombre, html: '<div id="f"></div>', pie: '<button class="btn p" data-s>Guardar</button>' }); const f = formulario(m.q('#f'), [campos[2]], { caja: x.caja?._id || '' }); m.q('[data-s]').onclick = async () => { if (await datos('/dispositivos/' + x._id, 'PUT', { caja: f.tomar().caja || null })) { m.cerrar(); cargar(); } }; }; });
     document.querySelectorAll('[data-a]').forEach(b => { b.onclick = async () => { const x = d.find(y => y._id === b.dataset.a); if (await datos('/dispositivos/' + x._id, 'PUT', { activo: !x.activo })) cargar(); }; }); }
   $('nv').onclick = () => { const m = modal({ clase: 's', titulo: 'Nuevo equipo', html: '<div id="f"></div>', pie: '<button class="btn p" data-s>Crear</button>' }); const f = formulario(m.q('#f'), campos); m.q('[data-s]').onclick = async () => { const o = f.validar(); if (!o) return; const r = await datos('/dispositivos', 'POST', o); if (r) { m.cerrar(); secreto(r); cargar(); } }; };
-  cargar();
+  // ── Bold ──
+  async function tarde() {
+    const l = bold ? await datos('/dispositivos/bold/aprobados-tarde') : [];
+    $('tarde').innerHTML = l?.length ? `<div class="aviso m" style="margin-bottom:14px"><i class="fa-solid fa-triangle-exclamation"></i><span><b>Cobros aprobados en el datáfono Bold después de cancelarlos en la caja.</b> El cliente pagó pero no hay venta: anúlalos en Bold o regístralos. ${l.map(c => `<br>${fecha(c.createdAt)} · ${esc(c.caja?.nombre || '')} · ${dinero(c.monto)} ·${esc(c.autorizacion || '')} · ${esc(c.referencia)}`).join('')}</span></div>` : '';
+  }
+  if (bold) {
+    const fb = formulario($('fb'), [
+      { k: 'ambiente', l: 'Ambiente', t: 'lista', w: 6, op: [['produccion', 'Producción (cobros reales)'], ['pruebas', 'Pruebas (sandbox)']] },
+      { k: 'metodo', l: 'Qué cobra el datáfono', t: 'lista', w: 6, op: [['POS', 'Solo tarjeta'], ['', 'El cajero elige en el datáfono (tarjeta, Nequi, QR…)']] },
+      { k: 'correo', l: 'Correo del usuario Bold que cobra', w: 12, ph: 'vendedor@comercio.com' },
+      { k: 'llave', l: cfgBold.llaveConfigurada ? 'Llave de identidad (guardada; escribe para cambiarla)' : 'Llave de identidad (API datáfono)', t: 'clave', w: 6 },
+      { k: 'secreto', l: cfgBold.secretoConfigurado ? 'Llave secreta (guardada; escribe para cambiarla)' : 'Llave secreta (firma del webhook)', t: 'clave', w: 6 },
+    ], { ...cfgBold, llave: '', secreto: '' });
+    $('wh').textContent = cfgBold.webhook;
+    $('sb').onclick = async () => {
+      const r = await datos('/dispositivos/bold', 'PUT', fb.tomar()); if (!r) return;
+      $('eb').innerHTML = r.error ? `<span style="color:var(--danger)">Guardado, pero Bold respondió: ${esc(r.error)}</span>` : `<span style="color:var(--success)">Conectado con Bold: ${r.terminales.length} datáfono(s) vinculados.</span>`;
+    };
+    $('nb').onclick = async () => {
+      const r = await datos('/dispositivos/bold/terminales'); if (!r) return;
+      const libres = r.terminales.filter(t => !t.agregado);
+      if (!libres.length) return toast(r.terminales.length ? 'Todos los datáfonos Bold ya están agregados' : 'Bold no reporta datáfonos con Conexiones API activas', 'mal');
+      const m = modal({ clase: 's', titulo: 'Agregar datáfono Bold', html: '<div id="f"></div>', pie: '<button class="btn p" data-s>Agregar</button>' });
+      const f = formulario(m.q('#f'), [{ k: 'serial', l: 'Datáfono', t: 'lista', w: 12, op: libres.map(t => [t.serial, `${t.nombre || t.modelo} · ${t.serial}`]) }, { k: 'nombre', l: 'Nombre', req: 1, w: 12, def: 'Datáfono Bold' }, campos[2]]);
+      m.q('[data-s]').onclick = async () => { const o = f.validar(); if (!o) return; const t = libres.find(x => x.serial === o.serial); if (await datos('/dispositivos', 'POST', { ...o, tipo: 'terminal', proveedor: 'bold', modelo: t.modelo })) { m.cerrar(); toast('Datáfono Bold agregado'); cargar(); } };
+    };
+  }
+  cargar(); tarde();
 })();
 </script>
 </body>

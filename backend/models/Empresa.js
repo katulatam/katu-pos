@@ -103,6 +103,15 @@ const empresaSchema = new mongoose.Schema({
   // Medios activos (los disponibles salen del país). `canales`: caja, domicilio, kiosco
   mediosPago: [{ _id: false, codigo: String, activo: { type: Boolean, default: true }, canales: { type: [String], default: ['caja'] }, orden: Number }],
 
+  // Datáfonos Bold (Colombia, API Integrations). La llave es del comercio (su cuenta Bold).
+  bold: {
+    llave:    { type: String, default: '', select: false },  // API Datáfono: llave de identidad (x-api-key)
+    secreto:  { type: String, default: '', select: false },  // API Datáfono: llave secreta (firma del webhook)
+    ambiente: { type: String, enum: ['pruebas', 'produccion'], default: 'produccion' },
+    correo:   { type: String, default: '', trim: true },     // usuario Bold que cobra (user_email)
+    metodo:   { type: String, default: 'POS' },              // POS = tarjeta · '' = se elige en el datáfono
+  },
+
   katuPay: {
     url:        { type: String, default: '' },
     clientId:   { type: String, default: '' },
