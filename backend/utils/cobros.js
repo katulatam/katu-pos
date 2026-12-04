@@ -4,7 +4,7 @@ const QRCode = require('qrcode');
 const Cobro = require('../models/Cobro');
 const Empresa = require('../models/Empresa');
 const Dispositivo = require('../models/Dispositivo');
-const { ErrorApi, mediosDe } = require('./contexto');
+const { ErrorApi, mediosDe, rangoUtc } = require('./contexto');
 const Motor = require('../../frontend/assets/js/motor');
 const bold = require('./bold');
 
@@ -77,7 +77,7 @@ const PROVEEDORES = {
   },
 };
 
-async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, usuario, canal = 'caja', impuestos }) {
+async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, domiciliario, usuario, canal = 'caja', impuestos }) {
   const m = mediosDe(empresa, pais, canal).find(x => x.codigo === medio);
   if (!m) throw new ErrorApi('El medio de pago no está activo');
   const valor = Motor.redondear(monto, pais.decimales);
@@ -88,8 +88,8 @@ async function crear({ empresa, pais, medio, monto, caja, pedido, dispositivo, u
   if (m.tipo === 'datafono' || m.tipo === 'efectivo') {
     proveedor = m.tipo === 'datafono' ? 'terminal' : 'kiosco';
     const filtro = { empresa: empresa._id, tipo: m.tipo === 'datafono' ? 'terminal' : 'kiosco_efectivo', activo: true };
-    equipo = await Dispositivo.findOne(dispositivo ? { ...filtro, _id: dispositivo } : { ...filtro, caja: caja?._id || caja }).lean();
-    if (!equipo) throw new ErrorApi('Esta caja no tiene un equipo de cobro asociado');
+    equipo = await Dispositivo.findOne(dispositivo ? { ...filtro, _id: dispositivo } : domiciliario ? { ...filtro, domicilios: true, usuario: domiciliario, tomadoEn: { $gte: rangoUtc(empresa).$gte } } : { ...filtro, caja: caja?._id || caja }).lean();
+    if (!equipo) throw new ErrorApi(domiciliario ? 'No tienes un datáfono: tómalo en tu app al iniciar el día' : 'Esta caja no tiene un equipo de cobro asociado');
     // Un equipo atiende un cobro a la vez
     await Cobro.updateMany({ dispositivo: equipo._id, estado: 'pendiente', expiraEn: { $lt: new Date() } }, { estado: 'expirado' });
     if (await Cobro.exists({ dispositivo: equipo._id, estado: 'pendiente' })) throw new ErrorApi('El equipo está atendiendo otro cobro', 409);

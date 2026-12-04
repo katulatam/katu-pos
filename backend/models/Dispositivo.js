@@ -6,6 +6,11 @@ const dispositivoSchema = new mongoose.Schema({
   empresa:  { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', required: true, index: true },
   sede:     { type: mongoose.Schema.Types.ObjectId, ref: 'Sede' },
   caja:     { type: mongoose.Schema.Types.ObjectId, ref: 'Caja' },
+  // Datáfonos para domiciliarios (en vez de una caja): cada domiciliario toma uno al iniciar
+  // el día desde su app; la asignación vence sola al terminar el día o al devolverlo.
+  domicilios: { type: Boolean, default: false },
+  usuario:  { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
+  tomadoEn: Date,
   nombre:   { type: String, required: true, trim: true },
   tipo:     { type: String, enum: ['kiosco_efectivo', 'terminal'], required: true },
   deviceId: { type: String, required: true, unique: true, uppercase: true },

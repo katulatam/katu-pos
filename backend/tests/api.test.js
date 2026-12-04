@@ -1231,3 +1231,67 @@ test('datáfono Bold: llave, terminales, cobro al datáfono, webhook firmado, co
     assert.equal(ok(await api('caja', 'GET', '/cobros/' + c3._id)).estado, 'cancelado');
   } finally { bold.close(); delete process.env.BOLD_API_URL; }
 });
+
+test('domicilios con datáfono Bold: se toma al iniciar el día, el cliente paga con tarjeta en la puerta y pide factura a su nombre', async () => {
+  let notif = [];
+  const bold = http.createServer((req, res) => {
+    let b = ''; req.on('data', c => { b += c; }).on('end', () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/payments/app-checkout') { res.statusCode = 201; return res.end(JSON.stringify({ payload: { integration_id: 'int-d' }, errors: [] })); }
+      if (req.url.startsWith('/payments/webhook/notifications/')) return res.end(JSON.stringify({ notifications: notif }));
+      res.end(JSON.stringify({ payload: { available_terminals: [] } }));
+    });
+  });
+  await new Promise(r => bold.listen(0, r));
+  process.env.BOLD_API_URL = `http://127.0.0.1:${bold.address().port}`;
+  try {
+    ok(await api('admin', 'PUT', '/dispositivos/bold', { llave: 'llave-prueba', ambiente: 'pruebas', correo: 'ventas@orbita.demo' }));
+    const d = ok(await api('admin', 'POST', '/dispositivos', { nombre: 'Bold moto 1', tipo: 'terminal', proveedor: 'bold', serial: 'N860W000099', modelo: 'N86', domicilios: true }));
+    assert.equal((await M('Dispositivo').findById(d._id).lean()).domicilios, true);
+
+    // Pedido en efectivo, en camino
+    const leche = ctx.co.p('Leche');
+    const p = ok(await api('cli', 'POST', '/tienda/t/orbita/pedidos', { uuid: uuid(), contacto: {}, entrega: { direccion: 'Calle 2', lat: 4.6520, lng: -74.0628 }, medioPago: 'efectivo', items: [{ producto: leche._id, cantidad: 1 }] }));
+    for (const e of ['preparando', 'listo']) ok(await api('admin', 'PUT', `/pedidos/${p._id}/estado`, { estado: e }));
+    ok(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/tomar`));
+    ok(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/salir`));
+
+    // Sin datáfono tomado no puede cobrar; lo toma al iniciar el día
+    no(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/cobro`), 400);
+    let ini = ok(await api('domi', 'GET', '/domiciliario/inicio'));
+    assert.deepEqual([ini.datafono.mio, ini.datafono.libres.map(x => x.nombre)], [null, ['Bold moto 1']]);
+    ok(await api('domi', 'POST', '/domiciliario/datafono/tomar', { dispositivo: d._id }));
+    ini = ok(await api('domi', 'GET', '/domiciliario/inicio'));
+    assert.equal(ini.datafono.mio.nombre, 'Bold moto 1');
+    assert.equal(ok(await api('admin', 'GET', '/dispositivos')).find(x => x._id === d._id).usuario.nombre, ini.usuario.nombre);
+    // La asignación de ayer ya no vale: queda libre
+    await M('Dispositivo').updateOne({ _id: d._id }, { tomadoEn: new Date(Date.now() - 36 * 3600000) });
+    assert.equal(ok(await api('domi', 'GET', '/domiciliario/inicio')).datafono.mio, null);
+    ok(await api('domi', 'POST', '/domiciliario/datafono/tomar', { dispositivo: d._id }));
+
+    // El cliente iba a pagar en efectivo pero paga con tarjeta
+    const c = ok(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/cobro`));
+    assert.equal(c.monto, p.total);
+    no(await api('domi', 'POST', '/domiciliario/datafono/devolver'), 409);       // cobro en curso
+    notif = [{ type: 'SALE_APPROVED', data: { payment_id: 'PD1', metadata: { reference: c.referencia }, approval_number: '777888', card: { brand: 'MASTERCARD', masked_pan: '5555******4444' } } }];
+    const a = ok(await api('domi', 'GET', `/domiciliario/cobros/${c._id}`));
+    assert.deepEqual([a.estado, a.autorizacion], ['aprobado', '777888']);
+    const ped = await M('Pedido').findById(p._id).lean();
+    assert.deepEqual([ped.pagado, ped.tipoPago, ped.medioPago], [true, 'datafono', 'datafono']);
+
+    // Entrega con factura a nombre del cliente
+    const seg = ok(await api('', 'GET', '/publico/seguimiento/' + p.seguimiento));
+    no(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/entregar`, { pin: seg.pin, adquiriente: { tipoDocumento: ctx.co.pais.tiposDocumento[0].codigo, documento: '', nombre: 'X' } }), 400);
+    no(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/entregar`, { pin: seg.pin, adquiriente: { tipoDocumento: ctx.co.pais.tiposDocumento[0].codigo, documento: '123', nombre: 'X', correo: 'malo' } }), 400);
+    const ad = { tipoDocumento: ctx.co.pais.tiposDocumento[0].codigo, documento: '1010123456', nombre: 'Sofía Gómez', correo: 'sofia.gomez@correo.co' };
+    ok(await api('domi', 'POST', `/domiciliario/pedidos/${p._id}/entregar`, { pin: seg.pin, adquiriente: ad }));
+    const fin = await M('Pedido').findById(p._id).lean();
+    const v = await M('Venta').findById(fin.venta).lean();
+    assert.deepEqual([v.pagos[0].medio, v.pagos[0].referencia, String(v.pagos[0].cobro), v.adquiriente.documento, v.adquiriente.correo], ['datafono', '777888', c._id, '1010123456', 'sofia.gomez@correo.co']);
+    assert.equal(fin.liquidado, true);                                            // no suma al efectivo del domiciliario
+    assert.equal((await M('Cobro').findById(c._id).lean()).ventaUuid, `pedido-${p._id}`);
+
+    ok(await api('domi', 'POST', '/domiciliario/datafono/devolver'));
+    assert.equal(ok(await api('domi', 'GET', '/domiciliario/inicio')).datafono.libres.length, 1);
+  } finally { bold.close(); delete process.env.BOLD_API_URL; }
+});

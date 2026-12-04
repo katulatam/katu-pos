@@ -11,5 +11,6 @@ r.get('/bold/aprobados-tarde', c.aprobadosTarde);
 r.post('/', c.crear);
 r.put('/:id', c.actualizar);
 r.post('/:id/regenerar', c.regenerar);
+r.post('/:id/liberar', c.liberar);
 
 module.exports = r;

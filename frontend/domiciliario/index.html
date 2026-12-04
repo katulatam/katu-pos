@@ -31,7 +31,49 @@
   async function cargar() {
     const r = await api('/domiciliario/inicio'); if (!r.success) { if (r.error && D) toast(r.error, 1); else if (!D && localStorage.getItem(K)) { R.innerHTML = `<main class="entrada"><div class="vent"><div class="c"><p class="nota">${esc(r.error)}</p></div></div></main>`; } return; } D = r.data;
     R.innerHTML = `<div class="app"><div class="cab"><div class="d"><b>${esc(D.usuario.nombre)}</b><small>${esc(D.empresa)}</small></div><button class="pastilla ${D.usuario.disponible ? '' : 'off'}" id="dp"><span class="pt"></span>${D.usuario.disponible ? 'Disponible' : 'En pausa'}</button><button class="ico" id="sl" aria-label="Salir"><i class="fa-solid fa-right-from-bracket"></i></button></div><div class="tres" style="display:grid;gap:10px"><div class="panel"><b>${D.hoy.n}</b><small>entregas hoy</small></div><div class="panel"><b>${D.hoy.estrellas ? D.hoy.estrellas.toFixed(1) + ' ★' : '—'}</b><small>calificación</small></div><div class="panel"><b>${din(D.porEntregar)}</b><small>por entregar en caja</small></div></div>${D.asignados.length ? `<h2>Mis pedidos</h2>${D.asignados.map(tarjeta).join('')}` : ''}${D.libres.length ? `<h2>Disponibles</h2>${D.libres.map(tarjeta).join('')}` : ''}${!D.asignados.length && !D.libres.length ? '<div class="panel vacio"><i class="fa-solid fa-mug-hot"></i>No hay pedidos por ahora.</div>' : ''}</div>`;
+    pintarDatafono();
     rastreo(D.asignados.some(p => p.estado === 'en_camino'));
+  }
+  // Datáfono del día: lo toma al iniciar y se libera solo al terminar el día (o al devolverlo)
+  function pintarDatafono() {
+    const f = D.datafono, t = R.querySelector('.tres'); if (!f || !t) return;
+    t.insertAdjacentHTML('afterend', f.mio
+      ? `<div class="panel pd" style="flex-direction:row;align-items:center"><i class="fa-solid fa-credit-card" style="font-size:20px;color:var(--verde)"></i><p style="flex:1"><b style="color:var(--t)">${esc(f.mio.nombre)}</b><br>Tu datáfono de hoy</p><button class="b2" id="dv" style="width:auto;padding:0 14px">Devolver</button></div>`
+      : `<div class="panel pd"><h2><i class="fa-solid fa-credit-card"></i> Toma tu datáfono para hoy</h2>${f.libres.length ? `<div style="display:grid;gap:8px">${f.libres.map(d => `<button class="b2" data-df="${d._id}">${esc(d.nombre)}</button>`).join('')}</div>` : '<p>No hay datáfonos libres. Si el cliente paga con tarjeta, usa uno aparte y escribe el código de autorización.</p>'}</div>`);
+  }
+  // Factura: la pide el cliente en la puerta. Consumidor final o a su nombre (factura electrónica)
+  function facturaHtml(p) {
+    const a = p.adquiriente || {}, suya = !!p.adquiriente;
+    return `<div class="panel" style="padding:12px;display:grid;gap:8px"><label class="k" style="margin:0">Factura</label><div class="dos" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="${suya ? 'b2' : 'b1'}" data-fx="cf">Consumidor final</button><button type="button" class="${suya ? 'b1' : 'b2'}" data-fx="su">A su nombre</button></div><div id="fx" style="display:${suya ? 'grid' : 'none'};gap:8px"><select class="in" id="aT">${D.pais.tiposDocumento.map(t => `<option value="${esc(t.codigo)}" ${t.codigo === a.tipoDocumento ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select><input class="in" id="aD" inputmode="numeric" placeholder="Número de documento" value="${esc(a.documento || '')}"><input class="in" id="aN" placeholder="Nombre o razón social" value="${esc(a.nombre || '')}"><input class="in" id="aE" type="email" placeholder="Correo para enviar la factura" value="${esc(a.correo || '')}"></div></div>`;
+  }
+  function prepararFactura(v) {
+    v.querySelectorAll('[data-fx]').forEach(b => { b.onclick = () => { v.querySelectorAll('[data-fx]').forEach(x => { x.className = x === b ? 'b1' : 'b2'; }); v.querySelector('#fx').style.display = b.dataset.fx === 'su' ? 'grid' : 'none'; if (b.dataset.fx === 'su') v.querySelector('#aD').focus(); }; });
+  }
+  function leerFactura(v) {
+    if (v.querySelector('#fx').style.display === 'none') return { consumidorFinal: true };
+    const a = { tipoDocumento: v.querySelector('#aT').value, documento: v.querySelector('#aD').value.trim(), nombre: v.querySelector('#aN').value.trim(), correo: v.querySelector('#aE').value.trim() };
+    if (!a.documento || !a.nombre) { toast('Para la factura a su nombre escribe documento y nombre', 1); return null; }
+    return { adquiriente: a };
+  }
+  // Cobro en el datáfono durante la entrega (también si el cliente iba a pagar en efectivo)
+  function cobrarDatafono(p, v, alAprobar) {
+    const z = v.querySelector('#zd'); let cobro = null, t = null;
+    const pintar = () => { z.innerHTML = `<button class="b2" id="cd"><i class="fa-solid fa-credit-card"></i> ${p.tipoPago === 'datafono' ? 'Enviar el cobro al datáfono' : 'El cliente paga con tarjeta: enviar al datáfono'}</button>`; z.querySelector('#cd').onclick = enviar; };
+    const parar = () => { clearInterval(t); t = null; };
+    async function enviar() {
+      z.innerHTML = '<p class="nota" style="text-align:center">Enviando al datáfono…</p>';
+      const r = await api(`/domiciliario/pedidos/${p._id}/cobro`, 'POST', {}); if (!r.success) { toast(r.error, 1); return pintar(); }
+      cobro = r.data;
+      z.innerHTML = `<p class="nota" style="text-align:center">Cobro de <b style="color:var(--t)">${din(cobro.monto)}</b> enviado. El cliente acerca o inserta la tarjeta en el datáfono.</p><button class="b2" id="cn">Cancelar este cobro</button>`;
+      z.querySelector('#cn').onclick = async () => { parar(); await api(`/domiciliario/cobros/${cobro._id}/cancelar`, 'POST', {}); toast('Cancélalo también en el datáfono', 1); pintar(); };
+      t = setInterval(async () => {
+        if (!document.body.contains(v)) return parar();
+        const x = await api(`/domiciliario/cobros/${cobro._id}`); if (!x.success || !t) return;
+        if (x.data.estado === 'aprobado') { parar(); alAprobar(x.data); }
+        else if (x.data.estado !== 'pendiente') { parar(); toast({ rechazado: 'Pago rechazado', cancelado: 'Pago cancelado', expirado: 'El cobro venció' }[x.data.estado] || 'Pago no aprobado', 1); pintar(); }
+      }, 2500);
+    }
+    pintar();
   }
   // La ubicación se comparte SOLO mientras hay un pedido en camino
   function rastreo(si) { if (!('geolocation' in navigator)) return; if (si && wk === null) { let u = 0; wk = navigator.geolocation.watchPosition(g => { if (Date.now() - u < 8000) return; u = Date.now(); api('/domiciliario/ubicacion', 'POST', { lat: g.coords.latitude, lng: g.coords.longitude }); }, () => toast('Activa la ubicación para que el cliente te vea llegar', 1), { enableHighAccuracy: true, maximumAge: 5000 }); } else if (!si && wk !== null) { navigator.geolocation.clearWatch(wk); wk = null; } }
@@ -40,7 +82,11 @@
     if (b.id === 'sl') { localStorage.removeItem(K); rastreo(false); return login(); }
     if (b.id === 'dp') { await api('/domiciliario/disponible', 'PUT', { disponible: !D.usuario.disponible }); return cargar(); }
     if (d.t || d.s) { b.disabled = true; const r = await api(`/domiciliario/pedidos/${d.t || d.s}/${d.t ? 'tomar' : 'salir'}`, 'POST', {}); if (!r.success) toast(r.error, 1); return cargar(); }
-    if (d.e) { const p = D.asignados.find(x => x._id === d.e); const v = ventana(`Entregar ${esc(p.numero)}`, `${!p.pagado ? `<p class="nota">Recibe <b style="color:var(--t)">${din(p.total)}</b> ${p.tipoPago === 'efectivo' ? 'en efectivo' : 'con datáfono'}.</p>` : ''}<input class="in gr" id="pn" inputmode="numeric" maxlength="4" placeholder="PIN">${p.tipoPago === 'datafono' ? '<input class="in" id="rf" placeholder="Código de autorización">' : ''}<button class="b1" id="ok">Confirmar entrega</button>`); v.querySelector('#pn').focus(); v.querySelector('#ok').onclick = async x => { x.target.disabled = true; const r = await api(`/domiciliario/pedidos/${p._id}/entregar`, 'POST', { pin: v.querySelector('#pn').value, referencia: v.querySelector('#rf')?.value }); x.target.disabled = false; if (!r.success) return toast(r.error, 1); v.remove(); toast('Entrega confirmada'); cargar(); }; }
+    if (b.id === 'dv') { const r = await api('/domiciliario/datafono/devolver', 'POST', {}); if (!r.success) toast(r.error, 1); return cargar(); }
+    if (d.df) { b.disabled = true; const r = await api('/domiciliario/datafono/tomar', 'POST', { dispositivo: d.df }); if (!r.success) toast(r.error, 1); else toast(`Llevas ${r.data.nombre}`); return cargar(); }
+    if (d.e) { const p = D.asignados.find(x => x._id === d.e); const conDf = !p.pagado && p.tipoPago !== 'qr' && p.estado === 'en_camino' && !!D.datafono?.mio; const v = ventana(`Entregar ${esc(p.numero)}`, `<div id="pg">${!p.pagado ? `<p class="nota">Recibe <b style="color:var(--t)">${din(p.total)}</b> ${p.tipoPago === 'efectivo' ? 'en efectivo' : 'con datáfono'}.</p>` : ''}</div>${conDf ? '<div id="zd"></div>' : ''}${D.factura ? facturaHtml(p) : ''}<input class="in gr" id="pn" inputmode="numeric" maxlength="4" placeholder="PIN">${p.tipoPago === 'datafono' && !p.pagado ? '<input class="in" id="rf" placeholder="Código de autorización (si cobraste en otro datáfono)">' : ''}<button class="b1" id="ok">Confirmar entrega</button>`);
+      if (D.factura) prepararFactura(v);
+      if (conDf) cobrarDatafono(p, v, c => { p.pagado = true; p.tipoPago = 'datafono'; v.querySelector('#pg').innerHTML = `<p class="nota" style="text-align:center;color:var(--verde)"><i class="fa-solid fa-circle-check"></i> <b>Pagado ${din(c.monto)}</b><br>${esc(c.detalle || '')}${c.autorizacion ? ` · Aut. ${esc(c.autorizacion)}` : ''}</p>`; v.querySelector('#zd').remove(); v.querySelector('#rf')?.remove(); v.querySelector('#pn').focus(); }); v.querySelector('#pn').focus(); v.querySelector('#ok').onclick = async x => { x.target.disabled = true; const fx = D.factura ? leerFactura(v) : {}; if (!fx) { x.target.disabled = false; return; } const r = await api(`/domiciliario/pedidos/${p._id}/entregar`, 'POST', { pin: v.querySelector('#pn').value, referencia: v.querySelector('#rf')?.value, ...fx }); x.target.disabled = false; if (!r.success) return toast(r.error, 1); v.remove(); toast('Entrega confirmada'); cargar(); }; }
   };
   function iniciar() { cargar(); clearInterval(vig); vig = setInterval(() => { if (!document.querySelector('.velo')) cargar(); }, 10000); }
   localStorage.getItem(K) ? iniciar() : login();
