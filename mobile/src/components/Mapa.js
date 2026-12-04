@@ -14,7 +14,7 @@ ${elegir ? `var k=null;m.on('click',function(e){if(k)k.remove();k=L.circleMarker
 </script></body></html>`, [centro?.lat, centro?.lng, JSON.stringify(puntos), !!elegir]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={[s.m, { height: alto }]}>
-      <WebView originWhitelist={['*']} source={{ html, baseUrl: 'https://pos.katu.me' }} onMessage={e => { try { elegir?.(JSON.parse(e.nativeEvent.data)); } catch { /* mensaje ajeno */ } }} />
+      <WebView originWhitelist={['*']} source={{ html, baseUrl: 'https://app.katupos.com' }} onMessage={e => { try { elegir?.(JSON.parse(e.nativeEvent.data)); } catch { /* mensaje ajeno */ } }} />
     </View>
   );
 }

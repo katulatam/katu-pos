@@ -1,4 +1,4 @@
-const BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://pos.katu.me').replace(/\/+$/, '') + '/api/v1';
+const BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://app.katupos.com').replace(/\/+$/, '') + '/api/v1';
 let token = null;
 export const usarToken = t => { token = t; };
 
