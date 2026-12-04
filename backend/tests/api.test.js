@@ -1182,6 +1182,8 @@ test('datáfono Bold: llave, terminales, cobro al datáfono, webhook firmado, co
     const raiz = base.replace('/api/v1', '');
     const e = await M('Empresa').findOne({ slug: 'orbita' }).lean();
     no(await api('mx', 'PUT', '/dispositivos/bold', { llave: 'x' }), 400);                 // solo Colombia
+    no(await api('admin', 'PUT', '/dispositivos/bold', { correo: 'sin-arroba.com' }), 400);
+    ok(await api('admin', 'PUT', '/dispositivos/bold', { correo: 'ventas.sistemas@soluciones.co' })); // con "s" y puntos
     const g = ok(await api('admin', 'PUT', '/dispositivos/bold', { llave: 'llave-prueba', secreto: 'secreto-bold', ambiente: 'pruebas', correo: 'Vendedor@Orbita.demo' }));
     assert.equal(g.terminales[0].serial, 'N860W000001');
     const v = ok(await api('admin', 'GET', '/dispositivos/bold'));

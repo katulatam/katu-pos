@@ -18,7 +18,7 @@ exports.verBold = manejar(async req => {
 exports.guardarBold = manejar(async req => {
   if (req.pais.moneda !== 'COP') throw new ErrorApi('Bold solo está disponible en Colombia');
   const { llave, secreto, ambiente, correo, metodo } = req.body;
-  if (correo && !/^[^s@]+@[^s@]+.[^s@]+$/.test(correo)) throw new ErrorApi('Correo inválido');
+  if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw new ErrorApi('Correo inválido');
   const set = { 'bold.ambiente': ambiente === 'pruebas' ? 'pruebas' : 'produccion', 'bold.correo': String(correo || '').trim().toLowerCase(), 'bold.metodo': ['POS', ''].includes(metodo) ? metodo : 'POS' };
   if (llave) set['bold.llave'] = String(llave).trim();
   if (secreto) set['bold.secreto'] = String(secreto).trim();
