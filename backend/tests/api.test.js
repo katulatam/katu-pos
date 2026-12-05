@@ -1471,6 +1471,31 @@ test('cuenta de la app: olvidé mi contraseña (código al correo)', async () =>
   no(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '123456', password: 'nuevaClave9' }), 400);
 });
 
+test('clientes: unir fichas duplicadas (la del admin y la de la app con compras)', async () => {
+  const CC = ctx.co.pais.tiposDocumento[0].codigo;
+  const A = ok(await api('admin', 'POST', '/clientes', { nombre: 'Rosa Díaz', telefono: '316 777 8899', tipoDocumento: CC, documento: '39888777' }));
+  const cuenta = await M('CuentaCliente').create({ pais: 'CO', nombre: 'Rosa Díaz', telefono: '3167778899', correo: 'rosa@correo.co', password: 'clave1234', codigo: 'KC-ROSA000001' });
+  const B = (await M('Cliente').create({ empresa: A.empresa, nombre: 'Rosa Díaz', telefono: '3167778899', correo: 'rosa@correo.co', cuenta: cuenta._id, compras: 2, totalComprado: 50000, puntos: 120, xp: 120 })).toObject();
+  await M('MovimientoPuntos').create({ empresa: A.empresa, cliente: B._id, puntos: 120, tipo: 'compra', detalle: 'Compra por la app' });
+  // Vincular app no sirve: la ficha de la app ya tiene compras
+  assert.match(no(await api('admin', 'POST', `/clientes/${A._id}/vincular-app`, { codigo: 'KC-ROSA000001' }), 409).error, /Unir con otro cliente/);
+  // La ficha muestra el posible duplicado
+  assert.deepEqual(ok(await api('admin', 'GET', '/clientes/' + A._id)).duplicados.map(x => String(x._id)), [String(B._id)]);
+  no(await api('caja', 'POST', `/clientes/${A._id}/unir`, { otro: B._id }), 403);       // solo el administrador
+  const U = ok(await api('admin', 'POST', `/clientes/${A._id}/unir`, { otro: B._id }));
+  assert.deepEqual([String(U.cuenta), U.compras, U.totalComprado, U.puntos, U.correo, U.documento], [String(cuenta._id), 2, 50000, 120, 'rosa@correo.co', '39888777']);
+  const b = await M('Cliente').findById(B._id).lean();
+  assert.deepEqual([b.activo, String(b.unidoA), b.cuenta], [false, A._id, undefined]);
+  assert.equal(await M('MovimientoPuntos').countDocuments({ cliente: A._id }), 1);
+  assert.ok(!ok(await api('admin', 'GET', '/clientes?q=Rosa')).items.some(x => String(x._id) === String(B._id)));   // ya no se lista
+  // Desde ahora la app pide con la ficha que quedó
+  const p = await require('../utils/pedidos').clienteDeCuenta({ _id: A.empresa }, cuenta.toObject());
+  assert.equal(String(p._id), A._id);
+  // Documentos distintos: no son la misma persona
+  const C = ok(await api('admin', 'POST', '/clientes', { nombre: 'Rosa D.', telefono: '3167778899', tipoDocumento: CC, documento: '11111111' }));
+  no(await api('admin', 'POST', `/clientes/${A._id}/unir`, { otro: C._id }), 409);
+});
+
 test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {
   const viejo = ok(await api('caja', 'POST', '/clientes', { nombre: 'Marta Ruiz', telefono: '+57 312 444 5566' }));
   await M('Cliente').updateOne({ _id: viejo._id }, { compras: 7, puntos: 1200 });

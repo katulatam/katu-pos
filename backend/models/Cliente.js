@@ -32,6 +32,7 @@ const clienteSchema = new mongoose.Schema({
     origen:   String,                                    // caja, admin, tienda, baja_whatsapp, baja_correo
   },
   activo:    { type: Boolean, default: true },
+  unidoA:    { type: mongoose.Schema.Types.ObjectId, ref: 'Cliente' },   // ficha duplicada que se unió a otra
 }, { timestamps: true });
 clienteSchema.index({ empresa: 1, documento: 1 }, { unique: true, partialFilterExpression: { documento: { $gt: '' } } });
 clienteSchema.index({ empresa: 1, cuenta: 1 }, { unique: true, partialFilterExpression: { cuenta: { $type: 'objectId' } } });

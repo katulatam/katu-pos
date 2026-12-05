@@ -9,6 +9,7 @@ r.get('/:id', c.detalle);
 r.post('/', c.crear);
 r.put('/:id', c.actualizar);
 r.post('/:id/vincular-app', c.vincularApp);
+r.post('/:id/unir', autorizar('admin'), c.unir);
 r.post('/:id/puntos', requiereModulo('gamificacion'), autorizar('admin'), c.ajustarPuntos);
 
 module.exports = r;
