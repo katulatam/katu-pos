@@ -1367,6 +1367,17 @@ test('direcciones: Google vía el servidor (sugerir, lugar, buscar, inversa) sin
   }
 });
 
+test('mapas: la llave web se entrega, la del servidor nunca', async () => {
+  process.env.GOOGLE_MAPS_API_KEY = 'llave-servidor-secreta';
+  try {
+    assert.equal(ok(await api('', 'GET', '/geo/publico/mapa')).google, null);        // sin llave web: OpenStreetMap
+    process.env.GOOGLE_MAPS_WEB_KEY = 'llave-web-publica';
+    const r = await api('', 'GET', '/geo/publico/mapa');
+    assert.equal(ok(r).google, 'llave-web-publica');
+    assert.ok(!JSON.stringify(r).includes('llave-servidor-secreta'));
+  } finally { delete process.env.GOOGLE_MAPS_API_KEY; delete process.env.GOOGLE_MAPS_WEB_KEY; }
+});
+
 test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {
   const viejo = ok(await api('caja', 'POST', '/clientes', { nombre: 'Marta Ruiz', telefono: '+57 312 444 5566' }));
   await M('Cliente').updateOne({ _id: viejo._id }, { compras: 7, puntos: 1200 });

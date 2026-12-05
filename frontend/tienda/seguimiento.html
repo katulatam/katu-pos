@@ -12,6 +12,7 @@
 <body>
 <header class="cab"><div><a class="pill" id="vo" aria-label="Volver a la tienda"><i class="fa-solid fa-store"></i></a><div class="sp"><h1 id="nm">Tu pedido</h1></div></div></header><main id="m" style="max-width:680px"></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/assets/js/mapa-base.js"></script>
 <script src="/assets/js/motor.js"></script><script src="/assets/js/direccion.js"></script><script src="/tienda/tienda.js"></script>
 <script>
 (async function () {
@@ -44,7 +45,7 @@
     $('pg').innerHTML = `<h3><i class="fa-solid fa-qrcode"></i>Paga ${din(cobro.monto)}</h3><div style="text-align:center">${cobro.qrBase64 ? `<img src="${esc(cobro.qrBase64)}" alt="QR de pago" style="width:min(260px,80%)">` : ''}${cobro.urlPago ? `<p style="margin-top:8px"><a class="pill" href="${esc(cobro.urlPago)}" target="_blank" rel="noopener">Abrir página de pago</a></p>` : ''}<p style="font-size:13px;color:var(--t2);margin-top:10px">Esperando la confirmación…</p></div>`;
     const p = setInterval(async () => { const x = await api(`/publico/seguimiento/${tk}/pago/${cobro._id}`); if (!x.success || x.data.estado === 'pendiente') return; clearInterval(p); if (x.data.estado === 'aprobado') { toast('Pago confirmado'); cargar(); } else { toast('El pago no se completó. Puedes intentarlo de nuevo.'); pintar(); } }, 3000);
   }
-  function posicion() { const e = $('mp'); if (!e || d.estado !== 'en_camino') return; if (!mapa) { mapa = L.map(e).setView([d.entrega.lat, d.entrega.lng], 15); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa); L.marker([d.entrega.lat, d.entrega.lng]).addTo(mapa); } mk.forEach(x => x.remove()); const u = d.domiciliario?.ubicacion; if (u) { mk = [L.circleMarker([u.lat, u.lng], { radius: 11, color: '#fff', weight: 3, fillColor: '#5A49E0', fillOpacity: 1 }).addTo(mapa)]; mapa.fitBounds([[u.lat, u.lng], [d.entrega.lat, d.entrega.lng]], { padding: [40, 40], maxZoom: 16 }); } }
+  function posicion() { const e = $('mp'); if (!e || d.estado !== 'en_camino') return; if (!mapa) { mapa = L.map(e).setView([d.entrega.lat, d.entrega.lng], 15); capaMapa(mapa); L.marker([d.entrega.lat, d.entrega.lng]).addTo(mapa); } mk.forEach(x => x.remove()); const u = d.domiciliario?.ubicacion; if (u) { mk = [L.circleMarker([u.lat, u.lng], { radius: 11, color: '#fff', weight: 3, fillColor: '#5A49E0', fillOpacity: 1 }).addTo(mapa)]; mapa.fitBounds([[u.lat, u.lng], [d.entrega.lat, d.entrega.lng]], { padding: [40, 40], maxZoom: 16 }); } }
   await cargar(); t = setInterval(cargar, 6000);
 })();
 </script>

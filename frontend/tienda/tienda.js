@@ -45,7 +45,7 @@
       const w = ventana('¿Dónde estás?', `<div id="bd" style="margin-bottom:10px"></div><div id="pa" class="av i" style="margin-bottom:10px;display:none"><i class="fa-solid fa-triangle-exclamation"></i><span></span></div><div class="mapa" style="height:260px"></div><p style="font-size:12.5px;opacity:.75;margin:6px 0 0">Arrastra el pin hasta tu puerta para que el domiciliario llegue exacto.</p><button class="bt s" id="gp" style="margin:10px 0"><i class="fa-solid fa-location-crosshairs"></i> Usar mi ubicación</button><div class="fl"><label class="k">Dirección</label><input class="in" id="di" value="${esc(previo?.direccion || '')}"></div><div class="fl"><label class="k">Apartamento, torre, indicaciones</label><input class="in" id="de" value="${esc(previo?.detalle || '')}"></div><button class="bt" id="ok">Confirmar punto</button>`);
       let p = previo?.lat ? { lat: previo.lat, lng: previo.lng } : null, mk;
       const centro = p || D?.sedes?.find(s => s.ubicacion?.lat)?.ubicacion || { lat: 4.65, lng: -74.06 };
-      const mp = L.map(w.q('.mapa')).setView([centro.lat, centro.lng], 15); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mp);
+      const mp = L.map(w.q('.mapa')).setView([centro.lat, centro.lng], 15); capaMapa(mp);
       // Buscador (Google vía Katú) + pin arrastrable. Al mover el pin o usar el GPS se propone la
       // dirección de ese punto, salvo que el cliente ya la haya escrito a mano.
       const codPais = pais || D?.pais?.codigo || '';

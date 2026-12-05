@@ -30,6 +30,12 @@ function rutas(router, contexto) {
 
 // ── Público (sin sesión): tienda en línea y app ────────────────────────────
 const publico = require('express').Router();
+// Llave para PINTAR mapas de Google en el navegador (otra llave, restringida por sitio web
+// *.katupos.com y solo Maps JavaScript API). La de GOOGLE_MAPS_API_KEY nunca se entrega.
+publico.get('/mapa', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ success: true, data: { google: String(process.env.GOOGLE_MAPS_WEB_KEY || '').trim() || null, idioma: 'es' } });
+});
 publico.use(limitar({ max: 150, ventanaMs: 5 * 60000 }));
 rutas(publico, async req => {
   // El país es opcional (el directorio de tiendas aún no lo sabe); si viene, debe existir

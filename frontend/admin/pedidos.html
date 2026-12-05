@@ -13,6 +13,7 @@
 <body data-pagina="pedidos">
 <main class="content"></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="../assets/js/mapa-base.js"></script>
 <script src="../assets/js/motor.js"></script>
 <script src="pos-admin.js"></script>
 <script>
@@ -28,7 +29,7 @@
     const ent = d.hoy.find(x => x._id === 'entregado'); $('res').textContent = `Hoy: ${ent?.n || 0} entregados · ${dinero(ent?.total || 0)}`;
     if (vistos && d.pedidos.some(p => !vistos.has(p._id))) toast('Llegó un pedido nuevo'); vistos = new Set(d.pedidos.map(p => p._id));
     $('k').innerHTML = EST.map(([e, t]) => { const l = d.pedidos.filter(p => p.estado === e); return `<section><h3>${t}<span class="bd">${l.length}</span></h3>${l.map(p => `<button class="ped" data-p="${p._id}"><div class="t"><span>${esc(p.numero)}</span><b>${dinero(p.total)}</b></div><p>${esc(p.contacto.nombre)}<br>${esc(p.tipo === 'recoger' ? 'Recoge en ' + p.sede?.nombre : p.entrega.direccion)}</p><div class="p"><span class="bd">${desde(p.createdAt)}</span><span class="bd">${p.items.length} productos</span>${p.tipoPago === 'qr' ? `<span class="bd ${p.pagado ? 'ok' : 'av'}">${p.pagado ? 'Pagado' : 'Sin pagar'}</span>` : ''}${p.porPesar ? '<span class="bd vi">Por pesar</span>' : ''}${p.domiciliario ? `<span class="bd az">${esc(p.domiciliario.nombre)}</span>` : ''}</div></button>`).join('') || '<div class="nada" style="padding:24px">Sin pedidos</div>'}</section>`; }).join('');
-    if (window.L) { if (!mapa) { mapa = L.map('mapa').setView([0, 0], 2); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa); } capas.forEach(c => c.remove()); capas = []; const pts = [];
+    if (window.L) { if (!mapa) { mapa = L.map('mapa').setView([0, 0], 2); capaMapa(mapa); } capas.forEach(c => c.remove()); capas = []; const pts = [];
       d.domiciliarios.filter(x => x.ubicacion?.lat).forEach(x => { pts.push([x.ubicacion.lat, x.ubicacion.lng]); capas.push(L.circleMarker([x.ubicacion.lat, x.ubicacion.lng], { radius: 10, color: '#fff', weight: 2, fillColor: '#5A49E0', fillOpacity: 1 }).bindTooltip(`${esc(x.nombre)} · ${x.enRuta} pedidos`).addTo(mapa)); });
       d.pedidos.filter(p => p.entrega?.lat).forEach(p => { pts.push([p.entrega.lat, p.entrega.lng]); capas.push(L.circleMarker([p.entrega.lat, p.entrega.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#0497AC', fillOpacity: 1 }).bindTooltip(esc(p.numero)).addTo(mapa)); });
       if (pts.length && !mapa._v) { mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 15 }); mapa._v = 1; } }

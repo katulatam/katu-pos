@@ -52,6 +52,7 @@
 <body data-pagina="whatsapp">
 <main class="content"></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="../assets/js/mapa-base.js"></script>
 <script src="../assets/js/motor.js"></script>
 <script src="pos-admin.js"></script>
 <script>
@@ -173,7 +174,7 @@
       ${c.ubicacion ? `<div class="f"><label>Última ubicación compartida</label><div class="wa-mapa" id="mapaLado"></div><small>${esc(c.ubicacion.direccion || '')}</small></div>` : '<p style="font-size:12.5px;color:var(--muted)">Pide al cliente que comparta su ubicación por WhatsApp para validar la cobertura.</p>'}
       <button class="btn p" id="nuevoPed" ${R.listo || c.prueba ? '' : 'disabled'}><i class="fa-solid fa-motorcycle"></i> Crear pedido</button>
       <div><label style="font-size:12px;font-weight:600;color:var(--muted)">Pedidos recientes</label>${c.pedidos.map(p => `<div class="wa-ped"><span><b>${esc(p.numero)}</b><br><span style="color:var(--muted)">${cuando(p.createdAt)} · ${esc(p.estado.replace('_', ' '))}</span></span><b>${dinero(p.total)}</b></div>`).join('') || '<p style="font-size:12.5px;color:var(--faint);margin-top:6px">Sin pedidos</p>'}</div></div>`;
-    if (c.ubicacion && window.L) { mapaLado?.remove(); mapaLado = L.map('mapaLado', { zoomControl: false, attributionControl: false }).setView([c.ubicacion.lat, c.ubicacion.lng], 15); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(mapaLado); L.marker([c.ubicacion.lat, c.ubicacion.lng]).addTo(mapaLado); }
+    if (c.ubicacion && window.L) { mapaLado?.remove(); mapaLado = L.map('mapaLado', { zoomControl: false, attributionControl: false }).setView([c.ubicacion.lat, c.ubicacion.lng], 15); capaMapa(mapaLado); L.marker([c.ubicacion.lat, c.ubicacion.lng]).addTo(mapaLado); }
     $('nuevoPed').onclick = crearPedido;
   }
 
@@ -224,7 +225,7 @@
     let mp, marcador;
     if (window.L) setTimeout(async () => {
       mp = L.map(m.q('#mapaP')).setView(punto ? [punto.lat, punto.lng] : [4.65, -74.06], punto ? 16 : 12);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mp);
+      capaMapa(mp);
       const poner = ll => { punto = { lat: ll.lat, lng: ll.lng }; marcador ? marcador.setLatLng(ll) : (marcador = L.marker(ll, { draggable: true }).addTo(mp).on('dragend', e => poner(e.target.getLatLng()))); cotizar(); };
       if (punto) poner(L.latLng(punto.lat, punto.lng));
       mp.on('click', e => poner(e.latlng));
