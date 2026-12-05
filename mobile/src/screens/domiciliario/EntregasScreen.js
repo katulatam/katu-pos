@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { api } from '../../api/client';
-import { Aviso, Boton, Campo, Cargando, Vacio } from '../../components/ui';
+import { Aviso, Boton, Campo, Cargando, Teclado, Vacio } from '../../components/ui';
 import { useSesion } from '../../context/SesionContext';
 import { dinero } from '../../utils/formato';
 import { C } from '../../utils/tema';
@@ -110,7 +110,7 @@ export default function EntregasScreen() {
         {!d.asignados.length && !d.libres.length ? <Vacio icono="cafe-outline" texto="No hay pedidos por ahora." /> : null}
       </ScrollView>
       <Modal visible={!!entrega} animationType="slide" transparent onRequestClose={() => setEntrega(null)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' }}><ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '92%', backgroundColor: C.blanco, borderTopLeftRadius: 28, borderTopRightRadius: 28 }} contentContainerStyle={{ padding: 22, gap: 14, paddingBottom: 40 }}>
+        <Teclado sinCabecera style={{ justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' }}><ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '92%', backgroundColor: C.blanco, borderTopLeftRadius: 28, borderTopRightRadius: 28 }} contentContainerStyle={{ padding: 22, gap: 14, paddingBottom: 40 }}>
           <Text style={{ fontSize: 20, fontWeight: '800', color: C.texto }}>Entregar {entrega?.numero}</Text>
           {cobro?.estado === 'aprobado'
             ? <Aviso tipo="b">✓ Pagado {din(cobro.monto)}{cobro.detalle ? ` · ${cobro.detalle}` : ''}{cobro.autorizacion ? ` · Aut. ${cobro.autorizacion}` : ''}</Aviso>
@@ -131,7 +131,7 @@ export default function EntregasScreen() {
           <Campo value={pin} onChangeText={setPin} keyboardType="number-pad" maxLength={4} placeholder="PIN del cliente" style={{ fontSize: 28, textAlign: 'center', fontWeight: '800', letterSpacing: 8 }} autoFocus />
           {entrega?.tipoPago === 'datafono' && !entrega.pagado && cobro?.estado !== 'aprobado' ? <Campo value={ref} onChangeText={setRef} placeholder="Código de autorización (si cobraste en otro datáfono)" /> : null}
           <Boton titulo="Confirmar entrega" onPress={entregar} cargando={ocupado} disabled={pin.length !== 4} /><Boton tipo="s" titulo="Volver" onPress={() => setEntrega(null)} />
-        </ScrollView></View>
+        </ScrollView></Teclado>
       </Modal>
     </SafeAreaView>
   );

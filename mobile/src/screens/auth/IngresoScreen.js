@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, Switch, Text, View } from 'react-native';
-import { Boton, Campo } from '../../components/ui';
+import { Alert, ScrollView, Switch, Text, View } from 'react-native';
+import { Boton, Campo, Teclado } from '../../components/ui';
 import { useSesion } from '../../context/SesionContext';
 import { C } from '../../utils/tema';
 
@@ -20,8 +20,8 @@ export default function IngresoScreen({ navigation, route }) {
     if (!domi) navigation.goBack();
   };
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled" style={{ backgroundColor: C.blanco }}>
+    <Teclado style={{ backgroundColor: C.blanco }}>
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled" style={{ backgroundColor: C.blanco }}>
         {domi ? <Campo etiqueta="Correo" value={f.correo} onChangeText={set('correo')} autoCapitalize="none" keyboardType="email-address" /> : <>
           {registro ? <Campo etiqueta="Nombre" value={f.nombre} onChangeText={set('nombre')} autoComplete="name" /> : null}
           <Campo etiqueta="Celular" value={f.telefono} onChangeText={set('telefono')} keyboardType="phone-pad" autoComplete="tel" />
@@ -32,6 +32,6 @@ export default function IngresoScreen({ navigation, route }) {
         <Boton titulo={registro ? 'Crear cuenta' : 'Ingresar'} onPress={enviar} cargando={cargando} />
         {!domi ? <Boton tipo="s" titulo={registro ? 'Ya tengo cuenta' : 'Crear una cuenta'} onPress={() => setRegistro(!registro)} /> : null}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Teclado>
   );
 }

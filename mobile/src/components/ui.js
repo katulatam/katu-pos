@@ -1,4 +1,6 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useContext } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { HeaderHeightContext } from '@react-navigation/elements';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../utils/tema';
 
@@ -8,6 +10,13 @@ export const Boton = ({ titulo, onPress, cargando, disabled, tipo = 'p', icono, 
   </Pressable>
 );
 export const Campo = ({ etiqueta, ...p }) => (<View style={{ gap: 6 }}>{etiqueta ? <Text style={s.et}>{etiqueta}</Text> : null}<TextInput placeholderTextColor={C.texto3} {...p} style={[s.in, p.style]} /></View>);
+// Teclado: en Expo (edge-to-edge) Android ya no achica la ventana al abrir el teclado, así que
+// hay que pedir 'padding' en ambas plataformas y descontar el alto del encabezado si lo hay.
+// sinCabecera: dentro de un Modal (no hay encabezado encima).
+export const Teclado = ({ children, style, sinCabecera }) => {
+  const alto = useContext(HeaderHeightContext) ?? 0;
+  return <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={sinCabecera ? 0 : alto} style={[{ flex: 1 }, style]}>{children}</KeyboardAvoidingView>;
+};
 export const Caja = ({ children, style }) => <View style={[s.caja, style]}>{children}</View>;
 export const Titulo = ({ children, style }) => <Text style={[s.h, style]}>{children}</Text>;
 export const Aviso = ({ tipo = 'i', children }) => (<View style={[s.av, { backgroundColor: { b: '#E4F8F0', m: '#FDECEE', i: '#FFF4DF' }[tipo] }]}><Text style={{ color: { b: C.verde, m: C.rojo, i: '#8A5200' }[tipo], lineHeight: 20 }}>{children}</Text></View>);

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import { api } from '../../api/client';
-import { Aviso, Boton, Caja, Campo, Fila, Opcion, Titulo } from '../../components/ui';
+import { Aviso, Boton, Caja, Campo, Fila, Opcion, Teclado, Titulo } from '../../components/ui';
 import { useCarrito } from '../../context/CarritoContext';
 import { useSesion } from '../../context/SesionContext';
 import { cantidad, dinero, leerValor } from '../../utils/formato';
@@ -51,7 +51,7 @@ export default function PagoScreen({ navigation, route }) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <Teclado>
       <ScrollView style={{ backgroundColor: C.fondo }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Caja><Titulo>Productos</Titulo>{c.lineas.map(l => { const p = d.productos.find(x => x._id === l.producto); return (
           <View key={l.producto} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 }}>
@@ -71,6 +71,6 @@ export default function PagoScreen({ navigation, route }) {
         <Caja><Fila a="Productos" b={dinero(c.subtotal, d.pais)} />{c.descuento > 0 ? <Fila a="Ahorro" b={`−${dinero(c.descuento, d.pais)}`} color={C.verde} /> : null}{tipo === 'domicilio' ? <Fila a="Domicilio" b={cot?.cubre ? (dom ? dinero(dom, d.pais) : 'Gratis') : '—'} /> : null}<Fila fuerte a={`Total${pesa ? ' aprox.' : ''}`} b={dinero(c.total, d.pais)} /></Caja>
         <Boton titulo="Hacer pedido" onPress={pedir} cargando={cargando} disabled={!listo} />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Teclado>
   );
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
 import * as Location from 'expo-location';
 import Mapa from '../../components/Mapa';
-import { Aviso, Boton, Campo } from '../../components/ui';
+import { Aviso, Boton, Campo, Teclado } from '../../components/ui';
 import { useSesion } from '../../context/SesionContext';
 import { C } from '../../utils/tema';
 
@@ -31,13 +31,13 @@ export default function LugarScreen({ navigation }) {
     navigation.goBack();
   };
   return (
-    <ScrollView style={{ backgroundColor: C.fondo }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+    <Teclado><ScrollView style={{ backgroundColor: C.fondo }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <Mapa centro={centro} puntos={p ? [{ ...p, color: '#CC2F45' }] : []} elegir={setP} alto={300} />
       <Boton tipo="s" icono="locate" titulo="Usar mi ubicación" onPress={ubicar} cargando={cargando} />
       {!p ? <Aviso>Toca el mapa para marcar el punto exacto de entrega.</Aviso> : null}
       <Campo etiqueta="Dirección" value={direccion} onChangeText={setDireccion} />
       <Campo etiqueta="Apartamento, torre, indicaciones" value={detalle} onChangeText={setDetalle} />
       <Boton titulo="Confirmar punto" onPress={guardar} />
-    </ScrollView>
+    </ScrollView></Teclado>
   );
 }
