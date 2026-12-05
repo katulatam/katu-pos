@@ -1295,3 +1295,9 @@ test('domicilios con datáfono Bold: se toma al iniciar el día, el cliente paga
     assert.equal(ok(await api('domi', 'GET', '/domiciliario/inicio')).datafono.libres.length, 1);
   } finally { bold.close(); delete process.env.BOLD_API_URL; }
 });
+
+test('zonas: buscar dirección (sin salir a internet en pruebas)', async () => {
+  assert.deepEqual(ok(await api('admin', 'GET', '/zonas/geocodificar?q=ab')), []);         // muy corta: no consulta
+  no(await api('caja', 'GET', '/zonas/geocodificar?q=Calle%2045'), 403);
+  assert.equal(require('../utils/geocodificar').limpiar('Cra 7 # 45-10'), 'Cra 7 45-10');
+});
