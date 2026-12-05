@@ -60,7 +60,7 @@ const rutas = {
   sedes: 'sedes', cajas: 'cajas', turnos: 'turnos', categorias: 'categorias', productos: 'productos',
   inventario: 'inventario', proveedores: 'proveedores', compras: 'compras', promociones: 'promociones',
   clientes: 'clientes', cartera: 'cartera', misiones: 'misiones', recompensas: 'recompensas',
-  pos: 'pos', ventas: 'ventas', cobros: 'cobros', zonas: 'zonas', pedidos: 'pedidos', domiciliario: 'domiciliario',
+  pos: 'pos', ventas: 'ventas', cobros: 'cobros', zonas: 'zonas', geo: 'geo', pedidos: 'pedidos', domiciliario: 'domiciliario',
   dispositivos: 'dispositivos', facturacion: 'facturacion', reportes: 'reportes', tienda: 'tienda', publico: 'publico', whatsapp: 'whatsapp', marketing: 'marketing', cuenta: 'planes', numeros: 'numeros',
 };
 Object.entries(rutas).forEach(([ruta, archivo]) => app.use(`/api/v1/${ruta}`, require(`./routes/${archivo}.routes`)));

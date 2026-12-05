@@ -1296,10 +1296,75 @@ test('domicilios con datáfono Bold: se toma al iniciar el día, el cliente paga
   } finally { bold.close(); delete process.env.BOLD_API_URL; }
 });
 
-test('zonas: buscar dirección (sin salir a internet en pruebas)', async () => {
-  assert.deepEqual(ok(await api('admin', 'GET', '/zonas/geocodificar?q=ab')), []);         // muy corta: no consulta
-  no(await api('caja', 'GET', '/zonas/geocodificar?q=Calle%2045'), 403);
-  assert.equal(require('../utils/geocodificar').limpiar('Cra 7 # 45-10'), 'Cra 7 45-10');
+test('direcciones: limpieza de la nomenclatura colombiana', () => {
+  const { normalizar } = require('../utils/geocodificar');
+  assert.equal(normalizar('Cra 7 # 45-10'), 'Carrera 7 45-10');
+  assert.equal(normalizar('Ak 68 # 22 - 10'), 'Avenida Carrera 68 22-10');
+  assert.equal(normalizar('Av. Cll 26 No. 59-51'), 'Avenida Calle 26 59-51');
+  assert.equal(normalizar('Dg 82 B # 15 - 30 apto 301'), 'Diagonal 82 B 15-30');
+  assert.equal(normalizar('Calle 45 #12-30, Torre 2 apto 504', { conNumeral: true }), 'Calle 45 # 12-30');
+  assert.equal(normalizar('Tv 5 Bis # 3-20'), 'Transversal 5 Bis 3-20');
+});
+
+test('direcciones: Google vía el servidor (sugerir, lugar, buscar, inversa) sin exponer la llave', async () => {
+  const http = require('http'), geo = require('../utils/geocodificar');
+  const vistos = [];
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
+      vistos.push({ url: req.url, llave: req.headers['x-goog-api-key'], mask: req.headers['x-goog-fieldmask'], body: b ? JSON.parse(b) : null });
+      const json = o => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
+      if (req.url.startsWith('/places/v1/places:autocomplete')) return json({ suggestions: [{ placePrediction: { placeId: 'ChIJ_lugar_123', text: { text: 'Calle 45 #12-30, Bogotá' }, structuredFormat: { mainText: { text: 'Calle 45 #12-30' }, secondaryText: { text: 'Bogotá, Colombia' } }, types: ['street_address'] } }] });
+      if (req.url.startsWith('/places/v1/places/ChIJ_lugar_123')) return json({ location: { latitude: 4.6321, longitude: -74.0662 }, formattedAddress: 'Cl. 45 #12-30, Bogotá, Colombia', shortFormattedAddress: 'Cl. 45 #12-30', types: ['street_address'] });
+      const u = new URL(req.url, 'http://x');
+      if (u.searchParams.get('latlng')) return json({ status: 'OK', results: [{ formatted_address: 'Cl. 46 #12-10, Bogotá, Colombia', geometry: { location: { lat: 4.6330, lng: -74.0660 }, location_type: 'ROOFTOP' } }] });
+      return json({ status: 'OK', results: [{ formatted_address: 'Carrera 7 45-10, Bogotá, Colombia', geometry: { location: { lat: 4.6311, lng: -74.0650 }, location_type: 'RANGE_INTERPOLATED' } }] });
+    });
+  });
+  await new Promise(r => srv.listen(0, r));
+  const b = 'http://127.0.0.1:' + srv.address().port;
+  Object.assign(process.env, { GOOGLE_MAPS_API_KEY: 'llave-secreta-google', GOOGLE_PLACES_URL: b + '/places/v1', GOOGLE_GEOCODE_URL: b + '/geocode' });
+  geo._reiniciar();
+  try {
+    const sesion = '0b3c8f8e-1f2a-4d5b-9c6d-7e8f9a0b1c2d';
+    // Público (tienda / app): sugerencias en Colombia, cerca del cliente
+    const s = ok(await api('', 'GET', `/geo/publico/sugerir?q=${encodeURIComponent('Cll 45 # 12-30')}&pais=CO&lat=4.65&lng=-74.06&sesion=${sesion}`));
+    assert.deepEqual(s.map(x => [x.id, x.principal, x.precision]), [['ChIJ_lugar_123', 'Calle 45 #12-30', 'exacta']]);
+    const ac = vistos.find(v => v.url.includes('autocomplete'));
+    assert.equal(ac.llave, 'llave-secreta-google');
+    assert.deepEqual([ac.body.input, ac.body.sessionToken, ac.body.includedRegionCodes], ['Calle 45 # 12-30', sesion, ['co']]);
+    assert.equal(ac.body.locationBias.circle.center.latitude, 4.65);
+    // Detalle del lugar con la misma sesión y solo campos básicos
+    const l = ok(await api('', 'GET', `/geo/publico/lugar/ChIJ_lugar_123?sesion=${sesion}`));
+    assert.deepEqual([l.lat, l.lng, l.precision, l.corta], [4.6321, -74.0662, 'exacta', 'Cl. 45 #12-30']);
+    const de = vistos.find(v => v.url.startsWith('/places/v1/places/ChIJ'));
+    assert.ok(de.url.includes('sessionToken=' + sesion)); assert.ok(!/displayName|rating|photos/.test(de.mask));
+    // Búsqueda exacta: interpolado sobre la calle → aviso de ajustar el pin
+    const [e] = ok(await api('', 'GET', '/geo/publico/buscar?q=' + encodeURIComponent('Cra 7 # 45-10') + '&pais=CO'));
+    assert.deepEqual([e.lat, e.precision], [4.6311, 'calle']);
+    assert.ok(vistos.some(v => new URL(v.url, 'http://x').searchParams.get('components') === 'country:CO'));
+    // Inversa (al mover el pin)
+    const inv = ok(await api('', 'GET', '/geo/publico/inversa?lat=4.633&lng=-74.066'));
+    assert.equal(inv.corta, 'Cl. 46 #12-10, Bogotá');
+    // Caché: repetir no vuelve a llamar a Google
+    const n = vistos.length;
+    ok(await api('', 'GET', '/geo/publico/buscar?q=' + encodeURIComponent('Cra 7 # 45-10') + '&pais=CO'));
+    assert.equal(vistos.length, n);
+    // La llave nunca viaja en las respuestas
+    assert.ok(!JSON.stringify([s, l, e, inv]).includes('llave-secreta'));
+    // Validaciones y permisos
+    no(await api('', 'GET', '/geo/publico/sugerir?q=Calle%2045&pais=ZZ'), 400);
+    no(await api('', 'GET', '/geo/publico/inversa?lat=abc&lng=1'), 400);
+    no(await api('', 'GET', '/geo/sugerir?q=Calle%2045'), 401);           // el panel pide sesión
+    assert.deepEqual(ok(await api('admin', 'GET', '/geo/sugerir?q=ab')), []); // muy corta: no consulta
+    ok(await api('caja', 'GET', '/geo/buscar?q=' + encodeURIComponent('Cra 7 # 45-10')));
+    // Si Google falla, error claro (sin detalles internos)
+    process.env.GOOGLE_GEOCODE_URL = b.replace(/:\d+$/, ':1') + '/geocode'; geo._reiniciar();
+    const f = await api('admin', 'GET', '/geo/buscar?q=' + encodeURIComponent('Calle 80 # 10-20'));
+    assert.equal(f.s, 502); assert.match(f.error, /no respondió/);
+  } finally {
+    ['GOOGLE_MAPS_API_KEY', 'GOOGLE_PLACES_URL', 'GOOGLE_GEOCODE_URL'].forEach(k => delete process.env[k]);
+    geo._reiniciar(); srv.close();
+  }
 });
 
 test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {

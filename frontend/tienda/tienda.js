@@ -42,13 +42,22 @@
   // Mapa para elegir el punto de entrega → Promise({lat,lng,direccion,detalle}) o null
   function elegirLugar(previo, pais) {
     return new Promise(ok => {
-      const w = ventana('¿Dónde estás?', `<div class="mapa" style="height:260px"></div><button class="bt s" id="gp" style="margin:10px 0"><i class="fa-solid fa-location-crosshairs"></i> Usar mi ubicación</button><div class="fl"><label class="k">Dirección</label><input class="in" id="di" value="${esc(previo?.direccion || '')}"></div><div class="fl"><label class="k">Apartamento, torre, indicaciones</label><input class="in" id="de" value="${esc(previo?.detalle || '')}"></div><button class="bt" id="ok">Confirmar punto</button>`);
+      const w = ventana('¿Dónde estás?', `<div id="bd" style="margin-bottom:10px"></div><div id="pa" class="av i" style="margin-bottom:10px;display:none"><i class="fa-solid fa-triangle-exclamation"></i><span></span></div><div class="mapa" style="height:260px"></div><p style="font-size:12.5px;opacity:.75;margin:6px 0 0">Arrastra el pin hasta tu puerta para que el domiciliario llegue exacto.</p><button class="bt s" id="gp" style="margin:10px 0"><i class="fa-solid fa-location-crosshairs"></i> Usar mi ubicación</button><div class="fl"><label class="k">Dirección</label><input class="in" id="di" value="${esc(previo?.direccion || '')}"></div><div class="fl"><label class="k">Apartamento, torre, indicaciones</label><input class="in" id="de" value="${esc(previo?.detalle || '')}"></div><button class="bt" id="ok">Confirmar punto</button>`);
       let p = previo?.lat ? { lat: previo.lat, lng: previo.lng } : null, mk;
       const centro = p || D?.sedes?.find(s => s.ubicacion?.lat)?.ubicacion || { lat: 4.65, lng: -74.06 };
       const mp = L.map(w.q('.mapa')).setView([centro.lat, centro.lng], 15); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mp);
-      const poner = () => { mk?.remove(); if (p) { mk = L.marker([p.lat, p.lng], { draggable: true }).addTo(mp); mk.on('dragend', () => { const q = mk.getLatLng(); p = { lat: q.lat, lng: q.lng }; }); } };
-      mp.on('click', e => { p = { lat: e.latlng.lat, lng: e.latlng.lng }; poner(); }); setTimeout(() => { mp.invalidateSize(); poner(); }, 60);
-      w.q('#gp').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(g => { p = { lat: g.coords.latitude, lng: g.coords.longitude }; mp.setView([p.lat, p.lng], 17); poner(); }, () => toast('No pudimos obtener tu ubicación: toca el mapa')) : toast('Tu navegador no comparte ubicación');
+      // Buscador (Google vía Katú) + pin arrastrable. Al mover el pin o usar el GPS se propone la
+      // dirección de ese punto, salvo que el cliente ya la haya escrito a mano.
+      const codPais = pais || D?.pais?.codigo || '';
+      const pedir = async u => { const r = await api(u); if (!r.success) { toast(r.error); return null; } return r.data; };
+      const aviso = pr => { const a = w.q('#pa'), t = BuscadorDireccion.aviso(pr); a.style.display = t ? '' : 'none'; a.querySelector('span').textContent = t; };
+      let aMano = !!previo?.direccion;
+      w.q('#di').addEventListener('input', () => { aMano = true; });
+      const proponer = async () => { if (aMano || !p) return; const l = await BuscadorDireccion.inversa(pedir, '/geo/publico', p.lat, p.lng, { pais: codPais }); if (l && !aMano) w.q('#di').value = l.corta || l.nombre; };
+      const poner = () => { mk?.remove(); if (p) { mk = L.marker([p.lat, p.lng], { draggable: true }).addTo(mp); mk.on('dragend', () => { const q = mk.getLatLng(); p = { lat: q.lat, lng: q.lng }; aviso(''); proponer(); }); } };
+      mp.on('click', e => { p = { lat: e.latlng.lat, lng: e.latlng.lng }; poner(); aviso(''); proponer(); }); setTimeout(() => { mp.invalidateSize(); poner(); }, 60);
+      BuscadorDireccion(w.q('#bd'), { pedir, ruta: '/geo/publico', contexto: () => ({ pais: codPais, lat: (p || centro).lat, lng: (p || centro).lng }), alElegir: l => { p = { lat: l.lat, lng: l.lng }; mp.setView([p.lat, p.lng], 18); poner(); aviso(l.precision); w.q('#di').value = l.corta || l.nombre; aMano = false; } });
+      w.q('#gp').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(g => { p = { lat: g.coords.latitude, lng: g.coords.longitude }; mp.setView([p.lat, p.lng], 18); poner(); aviso(''); proponer(); }, () => toast('No pudimos obtener tu ubicación: toca el mapa')) : toast('Tu navegador no comparte ubicación');
       w.q('.x').onclick = () => { w.cerrar(); ok(null); };
       w.q('#ok').onclick = () => { if (!p) return toast('Toca el mapa para marcar el punto'); const d = w.q('#di').value.trim(); if (!d) return toast('Escribe la dirección'); const v = { ...p, direccion: d, detalle: w.q('#de').value.trim() }; lugar.poner(v); w.cerrar(); ok(v); };
     });

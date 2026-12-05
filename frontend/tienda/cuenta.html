@@ -12,7 +12,7 @@
 <body>
 <header class="cab"><div><a class="pill" id="vo" aria-label="Volver"><i class="fa-solid fa-arrow-left"></i></a><div class="sp"><h1>Mi cuenta</h1></div><button class="pill" id="sa" hidden>Salir</button></div></header><main id="m" style="max-width:720px"></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="/assets/js/motor.js"></script><script src="/tienda/tienda.js"></script>
+<script src="/assets/js/motor.js"></script><script src="/assets/js/direccion.js"></script><script src="/tienda/tienda.js"></script>
 <script>
 (async function () {
   const d = await cargar(); if (!d) return; $('vo').href = '/t/' + slug;

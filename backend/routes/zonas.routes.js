@@ -13,15 +13,5 @@ const r = require('../utils/rutasCrud')(require('../utils/crud')(Zona, {
   },
 }), { modulo: 'domicilios' });
 
-// Buscar una dirección para ubicarla en el mapa (cerca de la sede, en el país de la empresa)
-const { autorizar } = require('../middleware/auth');
-const limitar = require('../middleware/limitar');
-const { manejar } = require('../utils/contexto');
-const geocodificar = require('../utils/geocodificar');
-r.get('/geocodificar', autorizar('admin', 'supervisor'), limitar({ max: 30, clave: req => String(req.usuario._id) }), manejar(async req => {
-  const sede = req.query.sede ? await Sede.findOne({ _id: req.query.sede, empresa: req.empresa._id }).select('ciudad ubicacion').lean() : null;
-  try { return await geocodificar.buscar(req.query.q, { pais: req.pais.codigo, ciudad: sede?.ciudad, cerca: sede?.ubicacion?.lat ? sede.ubicacion : null }); }
-  catch (e) { console.error('[geocodificar]', e.message); throw new ErrorApi('El buscador de direcciones no respondió. Intenta de nuevo o toca el mapa.', 502); }
-}));
 
 module.exports = r;
