@@ -74,6 +74,37 @@ exports.login = manejar(async req => {
   return { token: firmarTokenCliente(c._id), cuenta: cuentaPublica(c) };
 });
 exports.yo = manejar(async req => cuentaPublica(req.cuenta));
+
+// ¿Olvidaste tu contraseña? Código de 6 dígitos al correo de la cuenta, vence en 15 minutos
+// y admite 5 intentos. La respuesta es la misma exista o no la cuenta (no revela quién está).
+const hashCodigo = (id, codigo) => crypto.createHash('sha256').update(`${id}:${codigo}`).digest('hex');
+exports.olvide = manejar(async req => {
+  const c = await CuentaCliente.findOne({ pais: String(req.body.pais || '').toUpperCase(), telefono: tel(req.body.telefono), estado: true }).lean();
+  if (c?.correo) {
+    const codigo = String(crypto.randomInt(100000, 1000000));
+    await CuentaCliente.updateOne({ _id: c._id }, { recuperacion: { hash: hashCodigo(c._id, codigo), vence: new Date(Date.now() + 15 * 60000), intentos: 0 } });
+    const { armar } = require('../utils/correo/sistema');
+    const m = armar({ marca: 'Katú', titulo: 'Cambia tu contraseña', saludo: c.nombre.split(' ')[0], parrafos: ['Escribe este código en la app o la tienda en línea para crear una contraseña nueva:'], grande: codigo, nota: 'Vence en 15 minutos. Si no lo pediste, ignora este correo: tu contraseña sigue igual.', preheader: `Tu código es ${codigo}` });
+    try { await require('../utils/correo/sendgrid').enviar({ a: c.correo, asunto: `${codigo} es tu código para cambiar la contraseña`, html: m.html, texto: m.texto, nombreRemitente: 'Katú' }); }
+    catch (e) { console.error(`[correo] código de recuperación NO enviado (cuenta ${c._id}): ${e.message}`); }
+  }
+  return { mensaje: 'Si ese celular tiene una cuenta con correo, te enviamos un código. Revisa también el correo no deseado.' };
+});
+exports.restablecer = manejar(async req => {
+  const codigo = String(req.body.codigo || '').trim(), password = String(req.body.password || '');
+  const c = await CuentaCliente.findOne({ pais: String(req.body.pais || '').toUpperCase(), telefono: tel(req.body.telefono), estado: true }).select('+password +recuperacion');
+  const r = c?.recuperacion;
+  if (!r?.hash || !(new Date(r.vence) > new Date()) || r.intentos >= 5) throw new ErrorApi('El código no es válido o ya venció: pide uno nuevo');
+  if (password.length < 8) throw new ErrorApi('La contraseña debe tener al menos 8 caracteres');
+  const a = Buffer.from(hashCodigo(c._id, codigo)), b = Buffer.from(r.hash);
+  if (!/^\d{6}$/.test(codigo) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    await CuentaCliente.updateOne({ _id: c._id }, { $inc: { 'recuperacion.intentos': 1 } });
+    throw new ErrorApi(r.intentos >= 4 ? 'Código incorrecto. Pide uno nuevo' : 'Código incorrecto');
+  }
+  c.password = password; c.recuperacion = undefined;
+  await c.save();
+  return { token: firmarTokenCliente(c._id), cuenta: cuentaPublica(c) };
+});
 exports.qr = manejar(async req => ({ codigo: req.cuenta.codigo, qr: await require('qrcode').toDataURL(req.cuenta.codigo, { margin: 1, width: 320 }) }));
 exports.direcciones = manejar(async req => {
   const lista = (Array.isArray(req.body.direcciones) ? req.body.direcciones : []).slice(0, 10).map(d => {

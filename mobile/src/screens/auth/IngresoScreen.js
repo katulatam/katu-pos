@@ -31,6 +31,7 @@ export default function IngresoScreen({ navigation, route }) {
         <Campo etiqueta="Contraseña" value={f.password} onChangeText={set('password')} secureTextEntry />
         {registro ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Switch value={f.aceptaDatos} onValueChange={set('aceptaDatos')} /><Text style={{ flex: 1, color: C.texto2 }}>Autorizo el tratamiento de mis datos personales</Text></View> : null}
         <Boton titulo={registro ? 'Crear cuenta' : 'Ingresar'} onPress={enviar} cargando={cargando} />
+        {!registro ? <Text onPress={() => navigation.navigate('Recuperar', { domiciliario: domi, telefono: f.telefono })} accessibilityRole="link" style={{ color: C.cian, fontWeight: '600', textAlign: 'center', paddingVertical: 4 }}>¿Olvidaste tu contraseña?</Text> : null}
         {!domi ? <Boton tipo="s" titulo={registro ? 'Ya tengo cuenta' : 'Crear una cuenta'} onPress={() => setRegistro(!registro)} /> : null}
       </ScrollView>
     </Teclado>

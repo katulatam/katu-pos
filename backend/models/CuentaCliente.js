@@ -16,6 +16,8 @@ const cuentaSchema = new mongoose.Schema({
   tipoDocumento: { type: String, default: '' },
   documento: { type: String, trim: true, default: '' },
   password: { type: String, required: true, select: false },
+  // ¿Olvidaste tu contraseña?: código de 6 dígitos al correo (se guarda su hash)
+  recuperacion: { type: { hash: String, vence: Date, intentos: Number }, select: false, default: undefined },
   codigo:   { type: String, unique: true },
   direcciones: [{ alias: String, direccion: String, detalle: String, lat: Number, lng: Number }],
   aceptaDatos: { type: Boolean, default: false },

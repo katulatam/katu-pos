@@ -13,6 +13,7 @@ import PedidosScreen from '../screens/cliente/PedidosScreen';
 import CuentaScreen from '../screens/cliente/CuentaScreen';
 import PuntosScreen from '../screens/cliente/PuntosScreen';
 import IngresoScreen from '../screens/auth/IngresoScreen';
+import RecuperarScreen from '../screens/auth/RecuperarScreen';
 import LugarScreen from '../screens/cliente/LugarScreen';
 import DatosScreen from '../screens/cliente/DatosScreen';
 import EntregasScreen from '../screens/domiciliario/EntregasScreen';
@@ -49,6 +50,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Lugar" component={LugarScreen} options={{ title: '¿Dónde estás?' }} />
             <Stack.Screen name="Datos" component={DatosScreen} options={{ title: 'Mis datos' }} />
             <Stack.Screen name="Ingreso" component={IngresoScreen} options={{ title: 'Tu cuenta', presentation: 'modal' }} />
+            <Stack.Screen name="Recuperar" component={RecuperarScreen} options={{ title: 'Recuperar contraseña', presentation: 'modal' }} />
           </>
         )}
       </Stack.Navigator>

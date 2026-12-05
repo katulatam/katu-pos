@@ -1447,6 +1447,30 @@ test('cuenta de la app: datos de factura, unión con la ficha de la tienda y edi
   for (const p of await M('Pedido').find({ telefono: { $exists: false }, 'contacto.telefono': /^3150000/ }).lean()) await api('admin', 'PUT', `/pedidos/${p._id}/estado`, { estado: 'cancelado', motivo: 'prueba' });
 });
 
+test('cuenta de la app: olvidé mi contraseña (código al correo)', async () => {
+  const datos = { pais: 'CO', telefono: '301 555 7788' };
+  const r1 = ok(await api('', 'POST', '/tienda/cuenta/olvide', datos));
+  const r2 = ok(await api('', 'POST', '/tienda/cuenta/olvide', { pais: 'CO', telefono: '3009998877' }));   // no existe
+  assert.equal(r1.mensaje, r2.mensaje);                                                                       // no revela quién tiene cuenta
+  const c = await M('CuentaCliente').findOne({ telefono: '3015557788' }).select('+recuperacion').lean();
+  assert.ok(c.recuperacion.hash && c.recuperacion.vence > new Date());
+  // El código real no se puede leer: se pone uno conocido con el mismo cálculo
+  const hash = require('crypto').createHash('sha256').update(`${c._id}:123456`).digest('hex');
+  await M('CuentaCliente').updateOne({ _id: c._id }, { 'recuperacion.hash': hash });
+  no(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '654321', password: 'nuevaClave9' }), 400);
+  no(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '123456', password: 'corta' }), 400);
+  const ok1 = ok(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '123456', password: 'nuevaClave9' }));
+  assert.ok(ok1.token && ok1.cuenta.telefono === '3015557788');
+  no(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '123456', password: 'otraClave99' }), 400);   // un solo uso
+  ok(await api('', 'POST', '/tienda/cuenta/login', { ...datos, password: 'nuevaClave9' }));
+  no(await api('', 'POST', '/tienda/cuenta/login', { ...datos, password: 'clave1234' }), 401);
+  // 5 intentos fallidos invalidan el código
+  ok(await api('', 'POST', '/tienda/cuenta/olvide', datos));
+  await M('CuentaCliente').updateOne({ _id: c._id }, { 'recuperacion.hash': hash });
+  for (let i = 0; i < 5; i++) no(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '000000', password: 'nuevaClave9' }), 400);
+  no(await api('', 'POST', '/tienda/cuenta/restablecer', { ...datos, codigo: '123456', password: 'nuevaClave9' }), 400);
+});
+
 test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {
   const viejo = ok(await api('caja', 'POST', '/clientes', { nombre: 'Marta Ruiz', telefono: '+57 312 444 5566' }));
   await M('Cliente').updateOne({ _id: viejo._id }, { compras: 7, puntos: 1200 });

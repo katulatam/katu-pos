@@ -6,6 +6,8 @@ const limitar = require('../middleware/limitar');
 const acceso = limitar({ max: 10, clave: req => `${req.ip}|${req.body?.telefono || ''}` });
 r.post('/cuenta/registro', limitar({ max: 8, ventanaMs: 600000 }), c.registro);
 r.post('/cuenta/login', acceso, c.login);
+r.post('/cuenta/olvide', limitar({ max: 5, ventanaMs: 15 * 60000, clave: req => `${req.ip}|${String(req.body?.telefono || '').replace(/\D/g, '')}` }), c.olvide);
+r.post('/cuenta/restablecer', limitar({ max: 10, ventanaMs: 15 * 60000 }), c.restablecer);
 r.get('/cuenta/yo', protegerCliente, c.yo);
 r.get('/cuenta/qr', protegerCliente, c.qr);
 r.put('/cuenta/direcciones', protegerCliente, c.direcciones);
