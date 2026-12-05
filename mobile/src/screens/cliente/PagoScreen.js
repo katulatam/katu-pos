@@ -24,6 +24,7 @@ export default function PagoScreen({ navigation, route }) {
   const [telefono, setTelefono] = useState('');
   const [notas, setNotas] = useState('');
   const [pagaCon, setPagaCon] = useState('');
+  const [aMiNombre, setAMiNombre] = useState(true);   // factura electrónica con los datos de su cuenta
   const [cargando, setCargando] = useState(false);
   const base = calcular(slug, d).totalProductos;
 
@@ -43,7 +44,7 @@ export default function PagoScreen({ navigation, route }) {
     if (!cuenta && (!nombre.trim() || !telefono.trim())) return Alert.alert('Faltan tus datos', 'Escribe tu nombre y celular, o ingresa a tu cuenta.');
     setCargando(true);
     const valor = leerValor(pagaCon, d.pais.decimales);
-    const r = await api(`/tienda/t/${slug}/pedidos`, 'POST', { uuid: uuid.current, canal: 'app', tipo, medioPago: medio, items: c.lineas.map(l => ({ producto: l.producto, cantidad: l.cantidad })), contacto: cuenta ? {} : { nombre, telefono }, ...(tipo === 'domicilio' && { entrega: { ...lugar, notas } }), pagaCon: m?.tipo === 'efectivo' && valor > 0 ? valor : undefined });
+    const r = await api(`/tienda/t/${slug}/pedidos`, 'POST', { uuid: uuid.current, canal: 'app', tipo, medioPago: medio, items: c.lineas.map(l => ({ producto: l.producto, cantidad: l.cantidad })), contacto: cuenta ? {} : { nombre, telefono }, ...(tipo === 'domicilio' && { entrega: { ...lugar, notas } }), pagaCon: m?.tipo === 'efectivo' && valor > 0 ? valor : undefined, ...(cuenta?.datosCompletos && !aMiNombre && { consumidorFinal: true }) });
     setCargando(false);
     if (!r.success) return Alert.alert('No se pudo hacer el pedido', r.error);
     vaciar(slug);
@@ -66,7 +67,9 @@ export default function PagoScreen({ navigation, route }) {
             {cot?.cubre && c.totalProductos < cot.pedidoMinimo ? <Aviso>Te faltan {dinero(cot.pedidoMinimo - c.totalProductos, d.pais)} para el pedido mínimo.</Aviso> : null}
             <Campo placeholder="Indicaciones para el domiciliario" value={notas} onChangeText={setNotas} />
           </> : null}</Caja>
-        <Caja><Titulo>Contacto</Titulo>{cuenta ? <Aviso tipo="b">Pides como {cuenta.nombre}{d.empresa.gamificacion ? ' y ganas puntos' : ''}.</Aviso> : <><Opcion icono="star-outline" titulo="Ingresar o crear cuenta" sub={d.empresa.gamificacion ? 'Gana puntos y sube de nivel' : 'Guarda tus pedidos'} onPress={() => navigation.navigate('Ingreso')} /><Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} /><Campo etiqueta="Celular" value={telefono} onChangeText={setTelefono} keyboardType="phone-pad" /></>}</Caja>
+        <Caja><Titulo>Contacto</Titulo>{cuenta ? <><Aviso tipo="b">Pides como {cuenta.nombre}{d.empresa.gamificacion ? ' y ganas puntos' : ''}.</Aviso>{cuenta.datosCompletos
+          ? <Opcion icono="document-text-outline" titulo="Factura electrónica a mi nombre" sub={`${cuenta.tipoDocumento} ${cuenta.documento} · ${cuenta.correo}`} on={aMiNombre} onPress={() => setAMiNombre(!aMiNombre)} />
+          : <Opcion icono="document-text-outline" titulo="¿Factura a tu nombre?" sub="Completa tu documento y correo" onPress={() => navigation.navigate('Datos')} />}</> : <><Opcion icono="star-outline" titulo="Ingresar o crear cuenta" sub={d.empresa.gamificacion ? 'Gana puntos y sube de nivel' : 'Guarda tus pedidos'} onPress={() => navigation.navigate('Ingreso')} /><Campo etiqueta="Nombre" value={nombre} onChangeText={setNombre} /><Campo etiqueta="Celular" value={telefono} onChangeText={setTelefono} keyboardType="phone-pad" /></>}</Caja>
         <Caja><Titulo>Pago</Titulo>{d.medios.map(x => <Opcion key={x.codigo} icono={ICO[x.tipo] || 'wallet-outline'} titulo={x.nombre} sub={SUB[x.tipo]} on={medio === x.codigo} onPress={() => setMedio(x.codigo)} />)}{m?.tipo === 'efectivo' ? <Campo etiqueta="¿Con cuánto pagas? (opcional)" value={pagaCon} onChangeText={setPagaCon} keyboardType="decimal-pad" /> : null}{m?.tipo === 'qr' && pesa ? <Aviso>Llevas productos por peso: el QR aparece cuando pesemos tu pedido, con el valor exacto.</Aviso> : null}</Caja>
         <Caja><Fila a="Productos" b={dinero(c.subtotal, d.pais)} />{c.descuento > 0 ? <Fila a="Ahorro" b={`−${dinero(c.descuento, d.pais)}`} color={C.verde} /> : null}{tipo === 'domicilio' ? <Fila a="Domicilio" b={cot?.cubre ? (dom ? dinero(dom, d.pais) : 'Gratis') : '—'} /> : null}<Fila fuerte a={`Total${pesa ? ' aprox.' : ''}`} b={dinero(c.total, d.pais)} /></Caja>
         <Boton titulo="Hacer pedido" onPress={pedir} cargando={cargando} disabled={!listo} />

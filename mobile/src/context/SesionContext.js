@@ -49,6 +49,6 @@ export function SesionProvider({ children }) {
   const ponerLugar = useCallback(async l => { setLugar(l); await AsyncStorage.setItem('lugar', JSON.stringify(l)); }, []);
   const ponerPais = useCallback(async p => { setPais(p); await AsyncStorage.setItem('pais', p); }, []);
 
-  const valor = useMemo(() => ({ listo, modo, cuenta, domiciliario, pais, lugar, ingresarCliente, ingresarDomiciliario, salir, ponerLugar, ponerPais }), [listo, modo, cuenta, domiciliario, pais, lugar, ingresarCliente, ingresarDomiciliario, salir, ponerLugar, ponerPais]);
+  const valor = useMemo(() => ({ listo, modo, cuenta, domiciliario, pais, lugar, ingresarCliente, ingresarDomiciliario, salir, ponerLugar, ponerPais, ponerCuenta: setCuenta }), [listo, modo, cuenta, domiciliario, pais, lugar, ingresarCliente, ingresarDomiciliario, salir, ponerLugar, ponerPais]);
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }

@@ -9,6 +9,7 @@ r.post('/cuenta/login', acceso, c.login);
 r.get('/cuenta/yo', protegerCliente, c.yo);
 r.get('/cuenta/qr', protegerCliente, c.qr);
 r.put('/cuenta/direcciones', protegerCliente, c.direcciones);
+r.put('/cuenta/datos', protegerCliente, limitar({ max: 20, ventanaMs: 600000, clave: req => String(req.cuenta?._id || req.ip) }), c.datos);
 r.get('/cuenta/pedidos', protegerCliente, c.misPedidos);
 r.get('/paises', c.paises);
 r.get('/cercanas', limitar({ max: 60 }), c.cercanas);

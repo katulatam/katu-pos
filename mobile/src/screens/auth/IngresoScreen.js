@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, ScrollView, Switch, Text, View } from 'react-native';
 import { Boton, Campo, Teclado } from '../../components/ui';
+import CamposFactura from '../../components/CamposFactura';
 import { useSesion } from '../../context/SesionContext';
 import { C } from '../../utils/tema';
 
@@ -8,7 +9,7 @@ export default function IngresoScreen({ navigation, route }) {
   const { pais, ingresarCliente, ingresarDomiciliario } = useSesion();
   const domi = !!route.params?.domiciliario;
   const [registro, setRegistro] = useState(false);
-  const [f, setF] = useState({ nombre: '', telefono: '', correo: '', password: '', aceptaDatos: false });
+  const [f, setF] = useState({ nombre: '', telefono: '', tipoDocumento: '', documento: '', correo: '', password: '', aceptaDatos: false });
   const [cargando, setCargando] = useState(false);
   const set = k => v => setF(x => ({ ...x, [k]: v }));
 
@@ -23,9 +24,9 @@ export default function IngresoScreen({ navigation, route }) {
     <Teclado style={{ backgroundColor: C.blanco }}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled" style={{ backgroundColor: C.blanco }}>
         {domi ? <Campo etiqueta="Correo" value={f.correo} onChangeText={set('correo')} autoCapitalize="none" keyboardType="email-address" /> : <>
-          {registro ? <Campo etiqueta="Nombre" value={f.nombre} onChangeText={set('nombre')} autoComplete="name" /> : null}
+          {registro ? <Campo etiqueta="Nombre completo" value={f.nombre} onChangeText={set('nombre')} autoComplete="name" /> : null}
           <Campo etiqueta="Celular" value={f.telefono} onChangeText={set('telefono')} keyboardType="phone-pad" autoComplete="tel" />
-          {registro ? <Campo etiqueta="Correo (opcional)" value={f.correo} onChangeText={set('correo')} autoCapitalize="none" keyboardType="email-address" /> : null}
+          {registro ? <CamposFactura pais={pais} valor={f} cambiar={setF} /> : null}
         </>}
         <Campo etiqueta="Contraseña" value={f.password} onChangeText={set('password')} secureTextEntry />
         {registro ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Switch value={f.aceptaDatos} onValueChange={set('aceptaDatos')} /><Text style={{ flex: 1, color: C.texto2 }}>Autorizo el tratamiento de mis datos personales</Text></View> : null}

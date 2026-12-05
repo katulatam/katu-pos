@@ -267,7 +267,7 @@ test('domicilio: geocerca, peso real, pago, PIN, reserva, venta y liquidación',
   assert.equal(ok(await api('', 'POST', '/tienda/t/orbita/cotizar', { ...lejos, total: 1 })).cubre, false);
   assert.equal(ok(await api('', 'POST', '/tienda/t/orbita/cotizar', { ...cerca, total: 10000 })).tarifa, 3000);
   assert.equal(ok(await api('', 'POST', '/tienda/t/orbita/cotizar', { ...cerca, total: 80000 })).tarifa, 0);
-  const reg = ok(await api('', 'POST', '/tienda/cuenta/registro', { pais: 'CO', nombre: 'pepe pérez', telefono: '301 555 7788', password: 'clave1234', aceptaDatos: true }));
+  const reg = ok(await api('', 'POST', '/tienda/cuenta/registro', { pais: 'CO', nombre: 'pepe pérez', telefono: '301 555 7788', tipoDocumento: ctx.co.pais.tiposDocumento[0].codigo, documento: '79555777', correo: 'pepe@correo.co', password: 'clave1234', aceptaDatos: true }));
   tk.cli = reg.token;
   no(await api('cli', 'GET', '/ventas'), 401);
   no(await api('caja', 'GET', '/tienda/cuenta/yo'), 401);
@@ -1394,10 +1394,63 @@ test('domicilios: impresora aparte de las cajas y orden con el QR de la ruta', a
   ok(await api('admin', 'PUT', `/pedidos/${p._id}/estado`, { estado: 'cancelado', motivo: 'prueba' }));
 });
 
+test('cuenta de la app: datos de factura, unión con la ficha de la tienda y edición', async () => {
+  const CC = ctx.co.pais.tiposDocumento[0].codigo, leche = ctx.co.p('Leche');
+  let nIp = 0;   // cada pedido desde otra IP: el límite de pedidos por IP no es lo que se prueba aquí
+  const reg = b => api('', 'POST', '/tienda/cuenta/registro', { pais: 'CO', password: 'clave1234', aceptaDatos: true, tipoDocumento: CC, ...b });
+  const pedir = (token, extra = {}) => fetch(base + '/tienda/t/orbita/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Forwarded-For': '10.9.9.' + (++nIp) }, body: JSON.stringify({ uuid: uuid(), contacto: {}, entrega: { direccion: 'Calle 4', lat: 4.6521, lng: -74.0629 }, medioPago: 'efectivo', items: [{ producto: leche._id, cantidad: 1 }], ...extra }) }).then(r => r.json());
+  assert.ok(ok(await api('', 'GET', '/tienda/paises')).find(p => p.codigo === 'CO').tiposDocumento.length);
+
+  // El registro pide los datos de la factura electrónica
+  no(await reg({ nombre: 'Ana Gil', telefono: '3150000001', documento: '1020', correo: '' }), 400);
+
+  // 1) Ficha creada en el admin con el mismo celular y sin puntos: el pedido usa esa ficha
+  const admin1 = ok(await api('admin', 'POST', '/clientes', { nombre: 'Ana Gil', telefono: '+57 315 000 0001' }));
+  const ana = ok(await reg({ nombre: 'ana gil', telefono: '3150000001', documento: '1.020.304', correo: 'Ana@Correo.co' }));
+  assert.deepEqual([ana.cuenta.documento, ana.cuenta.correo, ana.cuenta.datosCompletos], ['1020304', 'ana@correo.co', true]);
+  const p1 = ok(await pedir(ana.token));
+  const pe1 = await M('Pedido').findById(p1._id).lean();
+  assert.equal(String(pe1.cliente), admin1._id);
+  assert.deepEqual(pe1.adquiriente, { tipoDocumento: CC, documento: '1020304', nombre: 'Ana Gil', correo: 'ana@correo.co' });   // factura a su nombre
+  const f1 = await M('Cliente').findById(admin1._id).lean();
+  assert.deepEqual([String(f1.cuenta), f1.documento, f1.correo], [ana.cuenta._id, '1020304', 'ana@correo.co']);
+  assert.equal((await M('Cliente').find({ empresa: f1.empresa }).lean()).filter(c => c.telefono.replace(/\D/g, '').endsWith('3150000001')).length, 1);                                    // sin duplicado
+  // Puede pedir como consumidor final
+  assert.equal((await M('Pedido').findById(ok(await pedir(ana.token, { consumidorFinal: true }))._id).lean()).adquiriente, undefined);
+
+  // 2) Mismo celular pero la ficha tiene puntos: no se une sola (se une en la caja con el QR)
+  const admin2 = ok(await api('admin', 'POST', '/clientes', { nombre: 'Luis Paz', telefono: '3150000002' }));
+  await M('Cliente').updateOne({ _id: admin2._id }, { puntos: 500 });
+  const luis = ok(await reg({ nombre: 'Luis Paz', telefono: '3150000002', documento: '7788990', correo: 'luis@correo.co' }));
+  const pe2 = await M('Pedido').findById(ok(await pedir(luis.token))._id).lean();
+  assert.notEqual(String(pe2.cliente), admin2._id);
+  // 3) …salvo que también coincida el documento
+  const admin3 = ok(await api('admin', 'POST', '/clientes', { nombre: 'Eva Ríos', telefono: '3150000003', tipoDocumento: CC, documento: '5544332' }));
+  await M('Cliente').updateOne({ _id: admin3._id }, { puntos: 900 });
+  const eva = ok(await reg({ nombre: 'Eva Ríos', telefono: '3150000003', documento: '5544332', correo: 'eva@correo.co' }));
+  assert.equal(String((await M('Pedido').findById(ok(await pedir(eva.token))._id).lean()).cliente), admin3._id);
+
+  // Edita sus datos desde la app: se copian a su ficha en la tienda (el celular no cambia)
+  tk.ana = ana.token;
+  no(await api('ana', 'PUT', '/tienda/cuenta/datos', { nombre: 'Ana Gil', tipoDocumento: CC, documento: '1020304', correo: 'malo' }), 400);
+  no(await api('ana', 'PUT', '/tienda/cuenta/datos', { nombre: 'Ana Gil', tipoDocumento: CC, documento: '', correo: 'ana@correo.co' }), 400);
+  no(await api('ana', 'PUT', '/tienda/cuenta/datos', { nombre: 'Ana Gil', tipoDocumento: 'XX', documento: '102030', correo: 'ana@correo.co' }), 400);
+  no(await api('ana', 'PUT', '/tienda/cuenta/datos', { nombre: '', tipoDocumento: CC, documento: '102030', correo: 'ana@correo.co' }), 400);
+  const ed = ok(await api('ana', 'PUT', '/tienda/cuenta/datos', { nombre: 'ana maría gil', tipoDocumento: CC, documento: '1020305', correo: 'ana.gil@correo.co', telefono: '3000000000' }));
+  assert.deepEqual([ed.nombre, ed.documento, ed.correo, ed.telefono], ['Ana María Gil', '1020305', 'ana.gil@correo.co', '3150000001']);
+  const f1b = await M('Cliente').findById(admin1._id).lean();
+  assert.deepEqual([f1b.nombre, f1b.documento, f1b.correo], ['Ana María Gil', '1020305', 'ana.gil@correo.co']);
+  // Si ese documento ya es de otro cliente de la tienda, no se lo quita
+  const ed2 = ok(await api('ana', 'PUT', '/tienda/cuenta/datos', { nombre: 'Ana María Gil', tipoDocumento: CC, documento: '5544332', correo: 'ana.gil@correo.co' }));
+  assert.equal(ed2.documento, '5544332');
+  assert.equal((await M('Cliente').findById(admin1._id).lean()).documento, '1020305');
+  for (const p of await M('Pedido').find({ telefono: { $exists: false }, 'contacto.telefono': /^3150000/ }).lean()) await api('admin', 'PUT', `/pedidos/${p._id}/estado`, { estado: 'cancelado', motivo: 'prueba' });
+});
+
 test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {
   const viejo = ok(await api('caja', 'POST', '/clientes', { nombre: 'Marta Ruiz', telefono: '+57 312 444 5566' }));
   await M('Cliente').updateOne({ _id: viejo._id }, { compras: 7, puntos: 1200 });
-  const reg = ok(await api('', 'POST', '/tienda/cuenta/registro', { pais: 'CO', nombre: 'marta ruiz', telefono: '3124445566', password: 'clave1234', aceptaDatos: true }));
+  const reg = ok(await api('', 'POST', '/tienda/cuenta/registro', { pais: 'CO', nombre: 'marta ruiz', telefono: '3124445566', tipoDocumento: ctx.co.pais.tiposDocumento[0].codigo, documento: '52444555', correo: 'marta@correo.co', password: 'clave1234', aceptaDatos: true }));
   const codigo = ok(await fetch(base + '/tienda/cuenta/qr', { headers: { Authorization: 'Bearer ' + reg.token } }).then(r => r.json())).codigo;
 
   // Primera vez que muestra la app: ficha nueva + sugerencia de la vieja (mismo celular con otro formato)

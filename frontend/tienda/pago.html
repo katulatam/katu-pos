@@ -32,7 +32,11 @@
   }
   function contacto() {
     $('cn').innerHTML = cuenta ? `<div class="av b"><i class="fa-solid fa-star"></i><span>Pides como <b>${esc(cuenta.nombre)}</b>${d.empresa.gamificacion ? ' y ganas puntos con esta compra' : ''}.</span></div>` : `<button class="op" id="ig"><i class="fa-solid fa-star"></i><span>Ingresar o crear cuenta<small>${d.empresa.gamificacion ? 'Gana puntos, sube de nivel y guarda tus direcciones' : 'Guarda tus direcciones y pedidos'}</small></span></button><div class="g2"><div><label class="k">Nombre</label><input class="in" id="no" autocomplete="name"></div><div><label class="k">Celular</label><input class="in" id="te" inputmode="tel" autocomplete="tel"></div></div>`;
-    $('cn').insertAdjacentHTML('beforeend', `<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;font-size:14px">Necesito factura a mi nombre</summary><div class="g2" style="margin-top:12px"><select class="in" id="fT">${d.pais.tiposDocumento.map(t => `<option value="${esc(t.codigo)}">${esc(t.nombre)}</option>`).join('')}</select><input class="in" id="fD" placeholder="Número"><input class="in" id="fN" placeholder="Nombre o razón social"><input class="in" id="fE" type="email" placeholder="Correo"></div></details>`);
+    // Factura: con los datos de su cuenta sale a su nombre (puede pedirla como consumidor final o a nombre de otro)
+    if (cuenta?.datosCompletos) $('cn').insertAdjacentHTML('beforeend', `<label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-top:12px"><input type="checkbox" id="fc" checked style="margin-top:3px"><span>Factura electrónica a mi nombre<small style="display:block;opacity:.7">${esc(cuenta.tipoDocumento)} ${esc(cuenta.documento)} · ${esc(cuenta.correo)} · <a href="#" id="fe">cambiar</a></small></span></label>`);
+    else if (cuenta) $('cn').insertAdjacentHTML('beforeend', `<div class="av i" style="margin-top:12px"><i class="fa-solid fa-file-invoice"></i><span>¿Quieres la factura a tu nombre? <a href="#" id="fe">Completa tus datos</a> y te llega por correo.</span></div>`);
+    if ($('fe')) $('fe').onclick = async ev => { ev.preventDefault(); const n = await editarDatos(cuenta); if (n) { cuenta = n; contacto(); } };
+    $('cn').insertAdjacentHTML('beforeend', `<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;font-size:14px">${cuenta?.datosCompletos ? 'Factura a nombre de otra persona o empresa' : 'Necesito factura a mi nombre'}</summary><div class="g2" style="margin-top:12px"><select class="in" id="fT">${d.pais.tiposDocumento.map(t => `<option value="${esc(t.codigo)}">${esc(t.nombre)}</option>`).join('')}</select><input class="in" id="fD" placeholder="Número"><input class="in" id="fN" placeholder="Nombre o razón social"><input class="in" id="fE" type="email" placeholder="Correo"></div></details>`);
     if ($('ig')) $('ig').onclick = async () => { cuenta = await ingresar(d.pais.codigo) || cuenta; contacto(); entrega(); };
   }
   function pago() {
@@ -58,6 +62,7 @@
   async function pedir(e) {
     const l = lugar.leer(), b = { uuid: id, tipo, medioPago: medio, items: lineas().map(x => ({ producto: x.producto, cantidad: x.cantidad })), contacto: { nombre: $('no')?.value, telefono: $('te')?.value }, pagaCon: valorEscrito($('pc')?.value) || undefined, sede: $('sd')?.value };
     if (tipo === 'domicilio') b.entrega = { ...l, notas: $('nt')?.value };
+    if (!$('fD')?.value.trim() && $('fc') && !$('fc').checked) b.consumidorFinal = true;
     if ($('fD')?.value.trim()) { b.adquiriente = { tipoDocumento: $('fT').value, documento: $('fD').value.trim(), nombre: $('fN').value.trim(), correo: $('fE').value.trim() }; if (!b.adquiriente.nombre) return toast('Falta el nombre para la factura'); }
     e.target.disabled = true; const r = await api(`/tienda/t/${slug}/pedidos`, 'POST', b);
     if (!r.success) { e.target.disabled = false; return toast(r.error); }

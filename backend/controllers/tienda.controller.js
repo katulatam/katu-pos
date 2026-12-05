@@ -27,19 +27,46 @@ exports.cargarEmpresa = async (req, res, next) => {
 };
 
 // ── Cuenta ────────────────────────────────────────────────────────────────
-const cuentaPublica = c => ({ _id: c._id, nombre: c.nombre, telefono: c.telefono, correo: c.correo, pais: c.pais, codigo: c.codigo, direcciones: c.direcciones || [] });
+const cuentaPublica = c => ({ _id: c._id, nombre: c.nombre, telefono: c.telefono, correo: c.correo, tipoDocumento: c.tipoDocumento || '', documento: c.documento || '', pais: c.pais, codigo: c.codigo, direcciones: c.direcciones || [], datosCompletos: !!(c.documento && c.correo) });
 const tel = t => String(t || '').replace(/\D/g, '');
+// Datos para la factura electrónica a nombre del cliente: nombre, tipo y número de documento y correo
+function datosFiscales(b, pais) {
+  const d = {
+    nombre: String(b.nombre || '').trim().slice(0, 120),
+    tipoDocumento: String(b.tipoDocumento || '').trim(),
+    documento: String(b.documento || '').replace(/[\s.]/g, '').toUpperCase().slice(0, 20),
+    correo: String(b.correo || '').trim().toLowerCase().slice(0, 120),
+  };
+  if (!d.nombre) throw new ErrorApi('Escribe tu nombre completo');
+  if (!(pais.tiposDocumento || []).some(t => t.codigo === d.tipoDocumento)) throw new ErrorApi('Elige el tipo de documento');
+  if (!/^[A-Z0-9-]{3,20}$/.test(d.documento)) throw new ErrorApi('Número de documento inválido');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.correo)) throw new ErrorApi('Correo inválido: allí te llega la factura electrónica');
+  return d;
+}
 exports.registro = manejar(async (req, res) => {
   const b = req.body;
   const pais = await paisPorCodigo(String(b.pais || '').toUpperCase()).catch(() => null);
   if (!pais || !pais.activo) throw new ErrorApi('País inválido');
-  if (!String(b.nombre || '').trim() || tel(b.telefono).length < 7) throw new ErrorApi('Nombre y celular son obligatorios');
+  if (tel(b.telefono).length < 7) throw new ErrorApi('El celular es obligatorio');
+  const fiscal = datosFiscales(b, pais);
   if (String(b.password || '').length < 8) throw new ErrorApi('La contraseña debe tener al menos 8 caracteres');
   if (!b.aceptaDatos) throw new ErrorApi('Debes aceptar el tratamiento de datos personales');
   if (await CuentaCliente.exists({ pais: pais.codigo, telefono: tel(b.telefono) })) throw new ErrorApi('Ese celular ya tiene una cuenta: inicia sesión', 409);
-  const c = await CuentaCliente.create({ pais: pais.codigo, nombre: b.nombre, telefono: tel(b.telefono), correo: b.correo, password: b.password, aceptaDatos: true, codigo: 'KC-' + crypto.randomBytes(5).toString('hex').toUpperCase() });
+  const c = await CuentaCliente.create({ pais: pais.codigo, ...fiscal, telefono: tel(b.telefono), password: b.password, aceptaDatos: true, codigo: 'KC-' + crypto.randomBytes(5).toString('hex').toUpperCase() });
   res.status(201);
   return { token: firmarTokenCliente(c._id), cuenta: cuentaPublica(c) };
+});
+// El cliente edita sus datos (no el celular: es con lo que ingresa). Se copian a sus
+// fichas en cada tienda, salvo el documento si allí ya es de otro cliente.
+exports.datos = manejar(async req => {
+  const pais = await paisPorCodigo(req.cuenta.pais);
+  const fiscal = datosFiscales(req.body, pais);
+  const c = await CuentaCliente.findByIdAndUpdate(req.cuenta._id, fiscal, { new: true, runValidators: true }).lean();
+  for (const f of await Cliente.find({ cuenta: c._id }).select('_id empresa').lean()) {
+    const choca = await Cliente.exists({ empresa: f.empresa, documento: fiscal.documento, _id: { $ne: f._id } });
+    await Cliente.updateOne({ _id: f._id }, { nombre: fiscal.nombre, correo: fiscal.correo, ...(!choca && { tipoDocumento: fiscal.tipoDocumento, documento: fiscal.documento }) });
+  }
+  return cuentaPublica(c);
 });
 exports.login = manejar(async req => {
   const c = await CuentaCliente.findOne({ pais: String(req.body.pais || '').toUpperCase(), telefono: tel(req.body.telefono) }).select('+password');
@@ -72,7 +99,7 @@ exports.cercanas = manejar(async req => {
 });
 exports.paises = manejar(async () => {
   const Pais = require('../models/Pais');
-  return (await Pais.find({ activo: true }).sort({ nombre: 1 }).lean()).map(p => ({ codigo: p.codigo, nombre: p.nombre, prefijoTelefono: p.prefijoTelefono, moneda: p.moneda, decimales: p.decimales, locale: p.locale }));
+  return (await Pais.find({ activo: true }).sort({ nombre: 1 }).lean()).map(p => ({ codigo: p.codigo, nombre: p.nombre, prefijoTelefono: p.prefijoTelefono, moneda: p.moneda, decimales: p.decimales, locale: p.locale, tiposDocumento: (p.tiposDocumento || []).map(t => ({ codigo: t.codigo, nombre: t.nombre })) }));
 });
 
 // ── Catálogo de una tienda ────────────────────────────────────────────────

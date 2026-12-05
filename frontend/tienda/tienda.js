@@ -63,15 +63,29 @@
     });
   }
   // Ingreso / registro → Promise(cuenta|null)
-  function ingresar(codPais) {
+  // Tipos de documento del país (para la factura electrónica a nombre del cliente)
+  let tiposCache = null;
+  const tiposDoc = async codPais => { tiposCache = tiposCache || api('/tienda/paises').then(r => (r.success ? r.data : [])); return ((await tiposCache).find(p => p.codigo === codPais)?.tiposDocumento) || D?.pais?.tiposDocumento || []; };
+  const campoTipos = (tipos, v) => `<select class="in" id="td">${tipos.map(t => `<option value="${esc(t.codigo)}" ${t.codigo === v ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select>`;
+  // Mis datos: nombre, documento y correo (la factura electrónica). El celular no se cambia.
+  async function editarDatos(c) {
+    const tipos = await tiposDoc(c.pais);
     return new Promise(ok => {
-      const w = ventana('Tu cuenta Katú', `<form id="f"><div class="fl" data-r hidden><label class="k">Nombre</label><input class="in" id="no" autocomplete="name"></div><div class="fl"><label class="k">Celular</label><input class="in" id="te" inputmode="tel" autocomplete="tel" required></div><div class="fl" data-r hidden><label class="k">Correo (opcional)</label><input class="in" id="co" type="email"></div><div class="fl"><label class="k">Contraseña</label><input class="in" id="pw" type="password" required minlength="8"></div><label data-r hidden style="display:flex;gap:10px;font-size:13.5px;margin-bottom:14px"><input type="checkbox" id="ad"> Autorizo el tratamiento de mis datos personales</label><button class="bt" id="bt">Ingresar</button></form><button class="bt s" id="cb" style="margin-top:10px">Crear una cuenta</button>`);
+      const w = ventana('Mis datos', `<form id="f"><p style="font-size:13.5px;opacity:.8;margin:0 0 12px">Con estos datos te llega la factura electrónica de tus compras.</p><div class="fl"><label class="k">Nombre completo</label><input class="in" id="no" autocomplete="name" value="${esc(c.nombre)}" required></div><div class="g2"><div class="fl"><label class="k">Tipo de documento</label>${campoTipos(tipos, c.tipoDocumento)}</div><div class="fl"><label class="k">Número</label><input class="in" id="dc" inputmode="numeric" value="${esc(c.documento || '')}" required></div></div><div class="fl"><label class="k">Correo</label><input class="in" id="co" type="email" autocomplete="email" value="${esc(c.correo || '')}" required></div><div class="fl"><label class="k">Celular</label><input class="in" value="${esc(c.telefono)}" disabled></div><button class="bt" id="bt">Guardar</button></form>`);
+      w.q('.x').onclick = () => { w.cerrar(); ok(null); };
+      w.q('#f').onsubmit = async e => { e.preventDefault(); const r = await api('/tienda/cuenta/datos', 'PUT', { nombre: w.q('#no').value, tipoDocumento: w.q('#td').value, documento: w.q('#dc').value, correo: w.q('#co').value }); if (!r.success) return toast(r.error); toast('Datos guardados'); w.cerrar(); ok(r.data); };
+    });
+  }
+  async function ingresar(codPais) {
+    const tipos = await tiposDoc(codPais);
+    return new Promise(ok => {
+      const w = ventana('Tu cuenta Katú', `<form id="f"><div class="fl" data-r hidden><label class="k">Nombre completo</label><input class="in" id="no" autocomplete="name"></div><div class="fl"><label class="k">Celular</label><input class="in" id="te" inputmode="tel" autocomplete="tel" required></div><div class="g2" data-r hidden><div class="fl"><label class="k">Tipo de documento</label>${campoTipos(tipos)}</div><div class="fl"><label class="k">Número de documento</label><input class="in" id="dc" inputmode="numeric"></div></div><div class="fl" data-r hidden><label class="k">Correo (te llega la factura electrónica)</label><input class="in" id="co" type="email" autocomplete="email"></div><div class="fl"><label class="k">Contraseña</label><input class="in" id="pw" type="password" required minlength="8"></div><label data-r hidden style="display:flex;gap:10px;font-size:13.5px;margin-bottom:14px"><input type="checkbox" id="ad"> Autorizo el tratamiento de mis datos personales</label><button class="bt" id="bt">Ingresar</button></form><button class="bt s" id="cb" style="margin-top:10px">Crear una cuenta</button>`);
       let reg = false;
       const ver = () => { w.qq('[data-r]').forEach(e => { e.hidden = !reg; e.style.display = reg ? '' : 'none'; }); w.q('#bt').textContent = reg ? 'Crear cuenta' : 'Ingresar'; w.q('#cb').textContent = reg ? 'Ya tengo cuenta' : 'Crear una cuenta'; }; ver();
       w.q('#cb').onclick = () => { reg = !reg; ver(); };
       w.q('.x').onclick = () => { w.cerrar(); ok(null); };
-      w.q('#f').onsubmit = async e => { e.preventDefault(); const b = { pais: codPais, telefono: w.q('#te').value, password: w.q('#pw').value, ...(reg && { nombre: w.q('#no').value, correo: w.q('#co').value, aceptaDatos: w.q('#ad').checked }) }; const r = await api('/tienda/cuenta/' + (reg ? 'registro' : 'login'), 'POST', b); if (!r.success) return toast(r.error); localStorage.setItem('katu_cli_token', r.data.token); w.cerrar(); ok(r.data.cuenta); };
+      w.q('#f').onsubmit = async e => { e.preventDefault(); const b = { pais: codPais, telefono: w.q('#te').value, password: w.q('#pw').value, ...(reg && { nombre: w.q('#no').value, tipoDocumento: w.q('#td').value, documento: w.q('#dc').value, correo: w.q('#co').value, aceptaDatos: w.q('#ad').checked }) }; const r = await api('/tienda/cuenta/' + (reg ? 'registro' : 'login'), 'POST', b); if (!r.success) return toast(r.error); localStorage.setItem('katu_cli_token', r.data.token); w.cerrar(); ok(r.data.cuenta); };
     });
   }
-  Object.assign(window, { esc, $, slug, api, toast, ventana, carro, lugar, uuid, cargar, dinero, logo, lineas, calcular, paso, cant, elegirLugar, ingresar, token, DT: () => D });
+  Object.assign(window, { esc, $, slug, api, toast, ventana, carro, lugar, uuid, cargar, dinero, logo, lineas, calcular, paso, cant, elegirLugar, ingresar, editarDatos, token, DT: () => D });
 })();

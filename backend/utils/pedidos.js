@@ -41,12 +41,44 @@ async function _calcular(empresa, pais, items, cantidadDe) {
 
 // Cliente de la empresa para una cuenta de la app. Nunca se enlaza por
 // coincidencia de teléfono/documento con un cliente existente (ver CuentaCliente).
+// Ficha del cliente de la app en esta tienda. Si la tienda ya lo tenía registrado, se
+// une a esa ficha en vez de crear otra:
+//   1) mismo documento y mismo celular → es la misma persona;
+//   2) mismo celular (una sola ficha) y esa ficha no tiene nada que se pueda robar
+//      (puntos, cupo ni deuda) ni otro documento.
+// El celular no se verifica al registrarse: por eso una ficha con puntos o fiado solo
+// se une con el documento, o en la caja leyendo el QR de la app.
+const ult10 = t => String(t || '').replace(/\D/g, '').slice(-10);
 async function clienteDeCuenta(empresa, cuenta) {
   const filtro = { empresa: empresa._id, cuenta: cuenta._id };
   const c = await Cliente.findOne(filtro).lean();
   if (c) return c;
-  try { return (await Cliente.create({ ...filtro, nombre: cuenta.nombre, telefono: cuenta.telefono, correo: cuenta.correo, aceptaDatos: cuenta.aceptaDatos })).toObject(); }
-  catch (e) { if (e.code === 11000) return Cliente.findOne(filtro).lean(); throw e; }
+  const cel = ult10(cuenta.telefono), libre = { empresa: empresa._id, cuenta: null, activo: true };
+  let ficha = null;
+  if (cuenta.documento) {
+    const f = await Cliente.findOne({ ...libre, documento: cuenta.documento }).lean();
+    if (f && cel.length >= 7 && ult10(f.telefono) === cel) ficha = f;
+  }
+  if (!ficha && cel.length >= 7) {
+    const rx = new RegExp(cel.split('').join('\\D*') + '$');
+    const l = await Cliente.find({ ...libre, telefono: rx }).limit(2).lean();
+    const f = l.length === 1 ? l[0] : null;
+    if (f && (!f.documento || f.documento === cuenta.documento) && !(f.puntos > 0) && !(f.cupo > 0) && !(f.deuda > 0)) ficha = f;
+  }
+  const docLibre = async () => !!cuenta.documento && !(await Cliente.exists({ empresa: empresa._id, documento: cuenta.documento }));
+  if (ficha) {
+    const set = { cuenta: cuenta._id, aceptaDatos: ficha.aceptaDatos || !!cuenta.aceptaDatos };
+    if (!ficha.correo && cuenta.correo) set.correo = cuenta.correo;
+    if (!ficha.documento && await docLibre()) Object.assign(set, { tipoDocumento: cuenta.tipoDocumento, documento: cuenta.documento });
+    const u = await Cliente.findOneAndUpdate({ _id: ficha._id, cuenta: null }, set, { new: true }).lean();
+    if (u) return u;
+  }
+  const base = { ...filtro, nombre: cuenta.nombre, telefono: cuenta.telefono, correo: cuenta.correo, aceptaDatos: cuenta.aceptaDatos };
+  try { return (await Cliente.create({ ...base, ...(await docLibre() && { tipoDocumento: cuenta.tipoDocumento, documento: cuenta.documento }) })).toObject(); }
+  catch (e) {
+    if (e.code !== 11000) throw e;
+    return (await Cliente.findOne(filtro).lean()) || (await Cliente.create(base)).toObject();
+  }
 }
 
 async function crear({ empresa, pais, body, cuenta, canal, usuario }) {
@@ -98,7 +130,10 @@ async function crear({ empresa, pais, body, cuenta, canal, usuario }) {
     const nuevo = (await Pedido.create({
       empresa: empresa._id, sede, zona, uuid, numero: `D-${String(await Contador.siguiente(empresa._id, 'pedido')).padStart(5, '0')}`,
       seguimiento: crypto.randomBytes(16).toString('hex'), canal, tipo, cuenta: cuenta?._id, cliente: cliente?._id, contacto, entrega,
-      adquiriente: body.adquiriente?.documento ? body.adquiriente : undefined,
+      // Factura: la que pida en el pedido; si no, a su nombre con los datos de su cuenta
+      // (salvo que elija consumidor final)
+      adquiriente: body.adquiriente?.documento ? body.adquiriente
+        : cuenta?.documento && cuenta?.correo && !body.consumidorFinal ? { tipoDocumento: cuenta.tipoDocumento, documento: cuenta.documento, nombre: cuenta.nombre, correo: cuenta.correo } : undefined,
       items: calc.lineas.map((l, i) => ({ producto: l.producto, nombre: l.nombre, porPeso: l.porPeso, unidad: l.unidad, imagenUrl: prods.get(String(l.producto))?.imagenUrl, cantidad: l.cantidad, cantidadReal: null, precioUnitario: l.precioUnitario, descuento: l.descuento, total: l.total, nota: String(body.items[i].nota || '').slice(0, 120) })),
       moneda: pais.moneda, decimales: pais.decimales, totalProductos: calc.totalProductos, descuento: calc.descuento, domicilio, total, minutosEstimados: minutos,
       medioPago: medio.codigo, tipoPago: medio.tipo, pagaCon, pin: String(crypto.randomInt(1000, 10000)), reservaActiva: true, reserva,
