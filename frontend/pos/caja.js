@@ -262,7 +262,21 @@
     V.cliente = c; V.juego = null; V.puntosRedimir = 0; V.recompensa = null; pintar();
     if (enLinea) { const r = await api('/pos/clientes/' + c._id); if (r.success && V.cliente?._id === c._id) { V.cliente = r.data.cliente; V.juego = D.empresa.modulos.gamificacion ? r.data.juego : null; pintar(); } }
   }
-  async function buscarCliente(q) { const r = await api('/clientes/buscar?q=' + encodeURIComponent(q)); if (!r.success) return toast(r.error, 'mal'); if (r.data.length === 1) { ponerCliente(r.data[0]); toast('Cliente: ' + r.data[0].nombre); } else toast('Cliente no encontrado', 'mal'); }
+  async function buscarCliente(q) { const r = await api('/clientes/buscar?q=' + encodeURIComponent(q)); if (!r.success) return toast(r.error, 'mal'); if (r.data.length === 1) { elegirCliente(r.data[0]); toast('Cliente: ' + r.data[0].nombre); } else toast('Cliente no encontrado', 'mal'); }
+  // QR de la app mostrado por primera vez: si ya era cliente con el mismo celular, se ofrece unir
+  // su ficha (puntos, fiado, historial) con la app. El cajero confirma porque la persona está presente.
+  function elegirCliente(c) {
+    if (!c.posiblesDuplicados?.length || !c.codigoApp) return ponerCliente(c);
+    const w = ventana({ titulo: '¿Ya era cliente?', html: `<div class="c"><p class="nota">La app de <b>${esc(c.nombre)}</b> tiene el mismo celular que esta ficha. Si es la misma persona, únelas: conserva sus puntos, fiado e historial.</p><div class="lista">${c.posiblesDuplicados.map((x, i) => `<button class="fila" data-u="${i}"><span class="d"><b>${esc(x.nombre)}</b><small>${esc([x.documento, x.telefono].filter(Boolean).join(' · '))} · ${fq(x.compras || 0)} compras${D.empresa.modulos?.gamificacion ? ` · ${fq(x.puntos || 0)} puntos` : ''} · desde ${new Date(x.createdAt).toLocaleDateString(D.pais.locale)}</small></span><span class="pastilla">Es esta persona</span></button>`).join('')}</div></div>`, pie: '<button class="b2" data-o>No, es otra persona</button>' });
+    w.q('[data-o]').onclick = () => { w.cerrar(); ponerCliente(c); };
+    w.q('.lista').onclick = async e => {
+      const b = e.target.closest('[data-u]'); if (!b) return;
+      const x = c.posiblesDuplicados[b.dataset.u];
+      const r = await api(`/clientes/${x._id}/vincular-app`, { metodo: 'POST', body: { codigo: c.codigoApp } });
+      if (!r.success) return toast(r.error, 'mal');
+      w.cerrar(); ponerCliente(r.data); toast('App unida a la ficha de ' + r.data.nombre);
+    };
+  }
   function panelCliente() {
     if (V.cliente) return fichaCliente();
     if (!enLinea) return toast('Para buscar clientes necesitas conexión', 'mal');
@@ -270,8 +284,8 @@
     let t, ult = [];
     const buscar = async () => { const q = w.q('#cq').value.trim(); if (q.length < 2) { w.q('#cl').innerHTML = ''; return; } const r = await api('/clientes/buscar?q=' + encodeURIComponent(q)); if (!r.success) return toast(r.error, 'mal'); ult = r.data; w.q('#cl').innerHTML = ult.map((c, i) => `<button class="fila" data-i="${i}"><span class="d"><b>${esc(c.nombre)}</b><small>${esc([c.documento, c.telefono].filter(Boolean).join(' · '))}</small></span><span class="num">${fq(c.puntos)} pts</span></button>`).join('') || '<p class="nota">Sin resultados. Puedes crearlo con el botón Nuevo.</p>'; };
     w.q('#cq').oninput = () => { clearTimeout(t); t = setTimeout(buscar, 220); };
-    w.alLeer = c => { w.q('#cq').value = c; buscar().then(() => { if (ult.length === 1) { w.cerrar(); ponerCliente(ult[0]); } }); };
-    w.q('#cl').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { w.cerrar(); ponerCliente(ult[b.dataset.i]); } };
+    w.alLeer = c => { w.q('#cq').value = c; buscar().then(() => { if (ult.length === 1) { w.cerrar(); elegirCliente(ult[0]); } }); };
+    w.q('#cl').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { w.cerrar(); elegirCliente(ult[b.dataset.i]); } };
     w.q('[data-n]').onclick = () => { const q = w.q('#cq').value; w.cerrar(); formCliente({ [/^\d+$/.test(q) ? 'documento' : 'nombre']: /^KC-/i.test(q) ? '' : q }); };
     w.q('[data-f]').onclick = () => { w.cerrar(); formFactura(); };
   }

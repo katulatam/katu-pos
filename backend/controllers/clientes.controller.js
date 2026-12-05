@@ -32,6 +32,16 @@ exports.listar = manejar(async req => {
   return { items: items.map(c => ({ ...c, nivel: gamificacion.nivelDe(req.empresa, c.xp).actual })), total };
 });
 
+// Fichas sin app con el mismo celular (últimos 10 dígitos, sin importar espacios o el +57)
+async function duplicadosPorCelular(empresa, telefono, excepto) {
+  const d = String(telefono || '').replace(/\D/g, '').slice(-10);
+  if (d.length < 7) return [];
+  const rxTel = new RegExp(d.split('').join('\\D*') + '\\D*$');
+  const l = await Cliente.find({ empresa, _id: { $ne: excepto }, activo: true, cuenta: null, telefono: rxTel })
+    .select('nombre documento telefono puntos compras createdAt').sort({ compras: -1 }).limit(3).lean();
+  return l;
+}
+
 // Búsqueda de la caja: texto o QR de la app (KC-…)
 exports.buscar = manejar(async req => {
   const q = String(req.query.q || '').trim();
@@ -40,7 +50,11 @@ exports.buscar = manejar(async req => {
     const cuenta = await CuentaCliente.findOne({ codigo: q.toUpperCase(), pais: req.empresa.pais, estado: true }).lean();
     if (!cuenta) return [];
     const { clienteDeCuenta } = require('../utils/pedidos');
-    return [await clienteDeCuenta(req.empresa, cuenta)];
+    const c = await clienteDeCuenta(req.empresa, cuenta);
+    // Primera vez que muestra la app aquí: si ya era cliente con el mismo celular (ficha
+    // sin app), la caja ofrece unirlas. Solo se sugiere: el cajero confirma en persona.
+    const posiblesDuplicados = c.compras > 0 ? [] : await duplicadosPorCelular(req.empresa._id, cuenta.telefono, c._id);
+    return [{ ...c, codigoApp: cuenta.codigo, posiblesDuplicados }];
   }
   return Cliente.find({ empresa: req.empresa._id, activo: true, $or: [...filtroNombre(q), { documento: new RegExp('^' + rx(q)) }, { telefono: new RegExp(rx(q)) }] }).sort({ ultimaCompra: -1 }).limit(12).lean();
 });

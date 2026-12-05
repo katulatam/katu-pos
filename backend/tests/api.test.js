@@ -1301,3 +1301,21 @@ test('zonas: buscar dirección (sin salir a internet en pruebas)', async () => {
   no(await api('caja', 'GET', '/zonas/geocodificar?q=Calle%2045'), 403);
   assert.equal(require('../utils/geocodificar').limpiar('Cra 7 # 45-10'), 'Cra 7 45-10');
 });
+
+test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {
+  const viejo = ok(await api('caja', 'POST', '/clientes', { nombre: 'Marta Ruiz', telefono: '+57 312 444 5566' }));
+  await M('Cliente').updateOne({ _id: viejo._id }, { compras: 7, puntos: 1200 });
+  const reg = ok(await api('', 'POST', '/tienda/cuenta/registro', { pais: 'CO', nombre: 'marta ruiz', telefono: '3124445566', password: 'clave1234', aceptaDatos: true }));
+  const codigo = ok(await fetch(base + '/tienda/cuenta/qr', { headers: { Authorization: 'Bearer ' + reg.token } }).then(r => r.json())).codigo;
+
+  // Primera vez que muestra la app: ficha nueva + sugerencia de la vieja (mismo celular con otro formato)
+  const [c] = ok(await api('caja', 'GET', '/clientes/buscar?q=' + codigo));
+  assert.notEqual(c._id, viejo._id);
+  assert.deepEqual([c.codigoApp, c.posiblesDuplicados.map(x => x._id)], [codigo, [viejo._id]]);
+  // El cajero confirma: la app queda en la ficha vieja y la nueva (sin compras) se desactiva
+  const u = ok(await api('caja', 'POST', `/clientes/${viejo._id}/vincular-app`, { codigo }));
+  assert.equal(u.puntos, 1200);
+  assert.equal((await M('Cliente').findById(c._id).lean()).activo, false);
+  const [d] = ok(await api('caja', 'GET', '/clientes/buscar?q=' + codigo));
+  assert.deepEqual([d._id, d.posiblesDuplicados.length], [viejo._id, 0]);
+});
