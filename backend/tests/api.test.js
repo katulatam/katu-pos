@@ -1378,6 +1378,22 @@ test('mapas: la llave web se entrega, la del servidor nunca', async () => {
   } finally { delete process.env.GOOGLE_MAPS_API_KEY; delete process.env.GOOGLE_MAPS_WEB_KEY; }
 });
 
+test('domicilios: impresora aparte de las cajas y orden con el QR de la ruta', async () => {
+  const e = ok(await api('admin', 'PUT', '/configuracion', { domicilios: { impresora: { modo: 'plugin', nombre: 'POS-80 Domicilios', pluginUrl: 'http://localhost:4567', ancho: '58', automatica: false } } }));
+  assert.deepEqual(e.domicilios.impresora, { modo: 'plugin', nombre: 'POS-80 Domicilios', pluginUrl: 'http://localhost:4567', ancho: 58, automatica: false });
+  assert.equal(e.domicilios.minutosPreparacion, 20);                                    // no pisa lo demás
+  no(await api('admin', 'PUT', '/configuracion', { domicilios: { impresora: { pluginUrl: 'http://192.168.1.9:4567' } } }), 400);
+  no(await api('admin', 'PUT', '/configuracion', { domicilios: { impresora: { modo: 'agente' } } }), 400);
+  ok(await api('admin', 'PUT', '/configuracion', { domicilios: { impresora: { modo: 'navegador', automatica: true } } }));
+
+  const leche = ctx.co.p('Leche');
+  const p = ok(await api('cli', 'POST', '/tienda/t/orbita/pedidos', { uuid: uuid(), contacto: {}, entrega: { direccion: 'Calle 3', lat: 4.6521, lng: -74.0629 }, medioPago: 'efectivo', items: [{ producto: leche._id, cantidad: 1 }] }));
+  const d = ok(await api('admin', 'GET', '/pedidos/' + p._id));
+  assert.ok(d.qrRuta.startsWith('data:image/png;base64,'));
+  assert.equal(d.pin, undefined);                                                        // la orden nunca trae el PIN
+  ok(await api('admin', 'PUT', `/pedidos/${p._id}/estado`, { estado: 'cancelado', motivo: 'prueba' }));
+});
+
 test('clientes: la caja ofrece unir la app con la ficha que ya tenía el mismo celular', async () => {
   const viejo = ok(await api('caja', 'POST', '/clientes', { nombre: 'Marta Ruiz', telefono: '+57 312 444 5566' }));
   await M('Cliente').updateOne({ _id: viejo._id }, { compras: 7, puntos: 1200 });

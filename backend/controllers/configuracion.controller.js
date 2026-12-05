@@ -26,6 +26,12 @@ exports.actualizar = manejar(async req => {
   if (set.logoUrl && !/^https:\/\//i.test(set.logoUrl)) throw new ErrorApi('El logo debe ser una dirección https');
   if (set.color && !/^#[0-9a-f]{6}$/i.test(set.color)) throw new ErrorApi('Color inválido');
   Object.entries(GRUPOS).forEach(([g, campos]) => campos.forEach(k => { if (req.body[g]?.[k] !== undefined) set[`${g}.${k}`] = req.body[g][k]; }));
+  const im = req.body.domicilios?.impresora;
+  if (im && typeof im === 'object') {
+    ['modo', 'nombre', 'pluginUrl', 'automatica'].forEach(k => { if (im[k] !== undefined) set[`domicilios.impresora.${k}`] = im[k]; });
+    if (im.ancho !== undefined) set['domicilios.impresora.ancho'] = Number(im.ancho);
+    if (im.pluginUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(String(im.pluginUrl).trim())) throw new ErrorApi('El plugin de impresión debe estar en este computador (http://localhost:puerto)');
+  }
   return Empresa.findOneAndUpdate({ _id: req.empresa._id }, { $set: set }, { new: true, runValidators: true }).lean();
 });
 

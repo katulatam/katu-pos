@@ -690,29 +690,8 @@
     const r = await api('/pedidos/' + id); if (!r.success) return toast(r.error, 'mal');
     equipos.imprimir(ordenDespacho(r.data));
   }
-  function ordenDespacho(p) {
-    const e = D.empresa, L = [], f = d => new Date(d).toLocaleString(D.pais.locale, { timeZone: e.zonaHoraria, dateStyle: 'short', timeStyle: 'short' });
-    L.push({ tx: p.tipo === 'recoger' ? 'PEDIDO PARA RECOGER' : 'ORDEN DE DOMICILIO', al: 'c', b: 1, g: 1 }, { tx: e.nombre, al: 'c' }, { hr: 1 });
-    L.push({ d: 'Pedido', v: p.numero, b: 1 }, { d: 'Fecha', v: f(p.createdAt) });
-    if (p.domiciliario?.nombre) L.push({ d: 'Domiciliario', v: p.domiciliario.nombre });
-    L.push({ hr: 1 }, { tx: 'CLIENTE', b: 1 }, { tx: p.contacto?.nombre || '' });
-    if (p.contacto?.telefono) L.push({ d: 'Tel.', v: p.contacto.telefono });
-    if (p.entrega?.direccion) { L.push({ tx: p.entrega.direccion, b: 1 }); if (p.entrega.detalle) L.push({ tx: p.entrega.detalle }); }
-    if (p.entrega?.notas) L.push({ tx: 'Indicaciones: ' + p.entrega.notas });
-    if (p.tipo === 'domicilio' && p.entrega?.lat && p.entrega?.lng) L.push({ qrDato: `https://www.google.com/maps/dir/?api=1&destination=${p.entrega.lat},${p.entrega.lng}` }, { tx: 'Escanea para abrir la ruta', al: 'c' });
-    L.push({ hr: 1 });
-    p.items.filter(i => (i.cantidadReal ?? i.cantidad) > 0).forEach(i => { const q = i.cantidadReal ?? i.cantidad; L.push({ tx: i.nombre }); L.push({ d: `  ${fq(q, i.porPeso)}${i.porPeso ? ' ' + i.unidad : ''} x ${$(i.precioUnitario)}`, v: $(i.total) }); if (i.nota) L.push({ tx: '  Nota: ' + i.nota }); });
-    L.push({ hr: 1 }, { d: 'Productos', v: $(p.totalProductos) });
-    if (p.domicilio) L.push({ d: 'Domicilio', v: $(p.domicilio) });
-    L.push({ d: 'TOTAL', v: $(p.total), b: 1, g: 1 }, { hr: 1 });
-    if (p.pagado) L.push({ tx: 'PAGADO - no cobrar', al: 'c', b: 1, g: 1 });
-    else if (p.tipoPago === 'efectivo') { L.push({ d: 'COBRAR EN EFECTIVO', v: $(p.total), b: 1 }); if (p.pagaCon > p.total) L.push({ d: 'Paga con', v: $(p.pagaCon) }, { d: 'Llevar cambio', v: $(p.pagaCon - p.total), b: 1 }); }
-    else L.push({ d: 'COBRAR CON ' + (p.tipoPago === 'datafono' ? 'DATAFONO' : String(p.medioPago || '').toUpperCase()), v: $(p.total), b: 1 });
-    const a = p.adquiriente?.documento ? p.adquiriente : null;
-    L.push({ d: 'Factura', v: a ? 'A su nombre' : 'Consumidor final' }); if (a) L.push({ tx: `${a.nombre} - ${a.documento}` });
-    L.push({ hr: 1 }, { tx: 'Pide al cliente su PIN de entrega.', al: 'c' }, { tx: 'Este documento no es factura: la factura se emite al entregar.', al: 'c' });
-    return L;
-  }
+  const ordenDespacho = p => OrdenDespacho.lineas(p, { empresa: D.empresa, pais: D.pais });
+
   async function liquidar() {
     const r = await api('/pedidos/por-liquidar'); if (!r.success) return toast(r.error, 'mal');
     const w = ventana({ titulo: 'Liquidar domiciliarios', html: `<div class="c"><div class="lista">${r.data.map((x, i) => `<button class="fila" data-i="${i}"><span class="d"><b>${esc(x.domiciliario?.nombre || 'Sin domiciliario')}</b><small>${x.pedidos.length} pedidos en efectivo</small></span><span class="num">${$$(x.total)}</span></button>`).join('') || '<p class="nota bien">Nadie tiene dinero por entregar.</p>'}</div></div>` });

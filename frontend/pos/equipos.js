@@ -113,7 +113,7 @@
       const f = document.createElement('iframe');
       f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
       document.body.append(f);
-      const html = lineas.map(l => l.qrDato ? { tx: l.qrDato, al: 'c' } : l).map(l => l.hr ? '<hr>' : l.qr ? `<div class="c"><img src="${esc(l.qr)}"></div>` : l.d !== undefined ? `<div class="f${l.b ? ' b' : ''}${l.g ? ' g' : ''}"><span>${esc(l.d)}</span><span>${esc(l.v)}</span></div>` : `<div class="${l.al || 'l'}${l.b ? ' b' : ''}${l.g ? ' g' : ''}">${esc(l.tx)}</div>`).join('');
+      const html = lineas.map(l => l.qrDato ? (String(l.qrImg || '').startsWith('data:image/png;base64,') ? { qr: l.qrImg } : { tx: l.qrDato, al: 'c' }) : l).map(l => l.hr ? '<hr>' : l.qr ? `<div class="c"><img src="${esc(l.qr)}"></div>` : l.d !== undefined ? `<div class="f${l.b ? ' b' : ''}${l.g ? ' g' : ''}"><span>${esc(l.d)}</span><span>${esc(l.v)}</span></div>` : `<div class="${l.al || 'l'}${l.b ? ' b' : ''}${l.g ? ' g' : ''}">${esc(l.tx)}</div>`).join('');
       const d = f.contentDocument; d.open();
       d.write(`<style>@page{margin:2mm;size:${im.ancho === 58 ? 58 : 80}mm auto}body{font:12px/1.35 'Courier New',monospace;margin:0;color:#000;width:${im.ancho === 58 ? 50 : 72}mm}.c{text-align:center}.r{text-align:right}.b{font-weight:700}.g{font-size:16px}.f{display:flex;justify-content:space-between;gap:8px}hr{border:0;border-top:1px dashed #000;margin:4px 0}img{width:34mm}div{word-break:break-word}</style>${html}`);
       d.close();

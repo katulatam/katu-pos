@@ -145,6 +145,15 @@ const empresaSchema = new mongoose.Schema({
     recogerEnTienda: { type: Boolean, default: true },
     minutosPreparacion: { type: Number, default: 20 },
     mensajeCerrado: { type: String, default: '' },
+    // Impresora de la orden de domicilio en el computador donde se despachan (/admin → Pedidos),
+    // aparte de las cajas. plugin: el plugin de impresión de Windows, por nombre de impresora.
+    impresora: {
+      modo:       { type: String, enum: ['ninguna', 'navegador', 'plugin'], default: 'navegador' },
+      nombre:     { type: String, default: '', trim: true, maxlength: 120 },
+      pluginUrl:  { type: String, default: 'http://localhost:4567', trim: true, maxlength: 200 },
+      ancho:      { type: Number, enum: [58, 80], default: 80 },
+      automatica: { type: Boolean, default: true },   // al marcar "listo" en el tablero
+    },
   },
 
   gamificacion: {

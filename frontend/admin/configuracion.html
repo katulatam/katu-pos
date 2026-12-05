@@ -12,6 +12,7 @@
 <body data-pagina="configuracion">
 <main class="content"></main>
 <script src="../assets/js/motor.js"></script>
+<script src="../assets/js/impresion.js"></script>
 <script src="pos-admin.js"></script>
 <script>
 (async function () {
@@ -21,8 +22,29 @@
   const e = POS.empresa;
   const f1 = formulario($('f1'), [{ k: 'nombre', l: 'Nombre comercial', req: 1 }, { k: 'razonSocial', l: 'Razón social' }, { k: 'idFiscal', l: POS.pais.nombreIdFiscal }, { k: 'zonaHoraria', l: 'Zona horaria', t: 'lista', op: POS.pais.zonasHorarias }, { k: 'telefono', l: 'Teléfono' }, { k: 'correo', l: 'Correo' }, { k: 'direccion', l: 'Dirección' }, { k: 'ciudad', l: 'Ciudad' }, { k: 'logoUrl', l: 'Logo (https)' }, { k: 'color', l: 'Color de la tienda en línea', t: 'color' }], e);
   const f2 = formulario($('f2'), [{ k: 'pos.descuentoMaxCajero', l: 'Descuento máximo del cajero (%)', t: 'numero' }, { k: 'pos.pieTicket', l: 'Mensaje al final del tiquete' }, { k: 'pos.permitirStockNegativo', l: 'Permitir vender sin existencias', t: 'si' }, { k: 'pos.redondearEfectivo', l: `Redondear efectivo a ${dinero(POS.pais.redondeoEfectivo)}`, t: 'si' }, { k: 'pos.arqueoCiego', l: 'Arqueo ciego (el cajero no ve lo esperado)', t: 'si' }, { k: 'pos.contenidoEtiqueta', l: 'La etiqueta de báscula trae', t: 'lista', op: [['peso', 'El peso'], ['precio', 'El precio']] }, { k: 'prefijos', l: 'Prefijos de etiqueta de báscula', ayuda: 'Separados por coma, por ejemplo 20, 21' }, { k: 'pos.vistaCatalogo', l: 'Tamaño de los productos en la caja y el autopago', t: 'lista', op: [['chica', 'Compacto (más productos en pantalla)'], ['media', 'Mediano (foto y nombre)'], ['grande', 'Grande (foto destacada)'], ['foto', 'Solo foto (la imagen llena la tarjeta)']] }, { k: 'pos.vistaLibre', l: 'Cada caja puede cambiar el tamaño', ayuda: 'El autopago siempre usa el tamaño de la empresa', t: 'si' }], { ...e, prefijos: (e.pos.prefijosBascula || []).join(', ') });
-  const f3 = $('f3') && formulario($('f3'), [{ k: 'domicilios.minutosPreparacion', l: 'Minutos de preparación', t: 'numero' }, { k: 'domicilios.recogerEnTienda', l: 'Permitir recoger en la tienda', t: 'si' }], e);
-  $('s').onclick = async () => { const a = f1.validar(); if (!a) return; const b = f2.tomar(); b.pos.prefijosBascula = b.prefijos.split(',').map(x => x.trim()).filter(x => /^2\d$/.test(x)); delete b.prefijos; const r = await datos('/configuracion', 'PUT', { ...a, ...b, ...(f3 ? f3.tomar() : {}) }); if (r) { toast('Guardado'); POS.empresa = r; } };
+  const plug = o => o.domicilios?.impresora?.modo === 'plugin', conIm = o => o.domicilios?.impresora?.modo !== 'ninguna';
+  const f3 = $('f3') && formulario($('f3'), [{ k: 'domicilios.minutosPreparacion', l: 'Minutos de preparación', t: 'numero' }, { k: 'domicilios.recogerEnTienda', l: 'Permitir recoger en la tienda', t: 'si' },
+    { t: 'titulo', l: 'Impresora de domicilios' },
+    { k: 'domicilios.impresora.modo', l: 'Impresora de la orden de domicilio', t: 'lista', def: 'navegador', op: [['plugin', 'Impresora POS instalada en el computador (plugin de impresión)'], ['navegador', 'Diálogo de impresión del navegador'], ['ninguna', 'No imprimir']], ayuda: 'Es aparte de las cajas: imprime desde Pedidos, en el computador donde se despachan los domicilios.' },
+    { k: 'domicilios.impresora.nombre', l: 'Nombre de la impresora en Windows', ayuda: 'Tal como aparece en Configuración → Impresoras de Windows (por ejemplo POS-80)', si: plug, req: 1 },
+    { k: 'domicilios.impresora.pluginUrl', l: 'Dirección del plugin', def: 'http://localhost:4567', si: plug },
+    { k: 'domicilios.impresora.ancho', l: 'Ancho del papel', t: 'lista', def: '80', op: [['80', '80 mm'], ['58', '58 mm']], si: conIm },
+    { k: 'domicilios.impresora.automatica', l: 'Imprimir la orden al marcar un pedido como listo en Pedidos', t: 'si', def: true, si: conIm }], e);
+  if (f3) {
+    $('f3').insertAdjacentHTML('beforeend', '<div class="aviso i w12" id="plg" style="flex-wrap:wrap;gap:8px"><i class="fa-solid fa-print"></i><span style="flex:1;min-width:220px">Haz estas pruebas <b>desde el computador de los domicilios</b>, con el plugin de impresión abierto.</span><button type="button" class="btn sm" data-pi>Ver impresoras</button><button type="button" class="btn sm" data-pp>Probar impresión</button></div>');
+    const im = () => f3.tomar().domicilios?.impresora || {}, ver = () => { $('plg').hidden = im().modo !== 'plugin'; };
+    $('f3').addEventListener('change', ver); ver();
+    $('f3').querySelector('[data-pi]').onclick = async () => {
+      try {
+        const l = await ImpresionPlugin.impresoras(im().pluginUrl);
+        if (!l.length) return toast('El plugin no reporta impresoras instaladas', 'mal');
+        const m = modal({ clase: 's', titulo: 'Impresoras de este computador', html: `<div class="lista-sel">${l.map(n => `<button type="button" class="btn ancho" style="margin-bottom:6px;justify-content:flex-start" data-n="${esc(n)}"><i class="fa-solid fa-print"></i> ${esc(n)}</button>`).join('')}</div>` });
+        m.q('.lista-sel').onclick = ev => { const b = ev.target.closest('[data-n]'); if (b) { f3.campo('domicilios.impresora.nombre').value = b.dataset.n; m.cerrar(); toast('Impresora elegida: guarda los cambios'); } };
+      } catch (er) { toast(er.message, 'mal'); }
+    };
+    $('f3').querySelector('[data-pp]').onclick = async () => { try { await ImpresionPlugin.imprimir(im(), ImpresionPlugin.prueba(POS.empresa.nombre), { columnas: Number(im().ancho) === 58 ? 32 : 48 }); toast('Impresión enviada'); } catch (er) { toast(er.message, 'mal'); } };
+  }
+  $('s').onclick = async () => { const a = f1.validar(); if (!a) return; if (f3 && !f3.validar()) return; const b = f2.tomar(); b.pos.prefijosBascula = b.prefijos.split(',').map(x => x.trim()).filter(x => /^2\d$/.test(x)); delete b.prefijos; const r = await datos('/configuracion', 'PUT', { ...a, ...b, ...(f3 ? f3.tomar() : {}) }); if (r) { toast('Guardado'); POS.empresa = r; } };
 })();
 </script>
 </body>

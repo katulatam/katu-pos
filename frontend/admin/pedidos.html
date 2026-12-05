@@ -15,6 +15,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="../assets/js/mapa-base.js"></script>
 <script src="../assets/js/motor.js"></script>
+<script src="../assets/js/impresion.js"></script>
+<script src="../assets/js/orden-despacho.js"></script>
 <script src="pos-admin.js"></script>
 <script>
 (async function () {
@@ -38,12 +40,25 @@
   function abrir(p) {
     const edit = ['recibido', 'preparando'].includes(p.estado) && !p.pagado;
     const sig = { recibido: ['preparando', 'Empezar a preparar'], preparando: ['listo', 'Marcar listo'], listo: p.tipo === 'recoger' ? ['entregado', 'Entregar'] : ['en_camino', 'Despachar'] }[p.estado];
-    const m = modal({ clase: 'l', titulo: `${esc(p.numero)} · ${esc(p.contacto.nombre)}`, html: `<p style="color:var(--muted);line-height:1.7;margin-bottom:12px">${esc(p.contacto.telefono)}${p.entrega ? ` · ${esc([p.entrega.direccion, p.entrega.detalle].filter(Boolean).join(', '))} (${fnum(p.entrega.distanciaM / 1000, 1)} km)` : ''}${p.entrega?.notas ? `<br>${esc(p.entrega.notas)}` : ''}</p><div class="card" id="it"></div>${p.estado === 'listo' && p.tipo !== 'recoger' ? `<div class="f" style="margin-top:14px"><label>Domiciliario</label><select class="in" id="dm">${D.domiciliarios.map(d => `<option value="${d._id}" ${d._id === p.domiciliario?._id ? 'selected' : ''}>${esc(d.nombre)}${d.enRuta ? ` — ${d.enRuta} en ruta` : d.disponible ? '' : ' — no disponible'}</option>`).join('')}</select></div>` : ''}<p class="n" style="margin-top:14px">Productos ${dinero(p.totalProductos)} · Domicilio ${dinero(p.domicilio)} <b style="font-size:20px;margin-left:10px">${dinero(p.total)}</b></p>`, pie: `<button class="btn d" data-c style="margin-right:auto">Cancelar pedido</button>${edit ? '<button class="btn" data-a>Guardar cantidades</button>' : ''}${sig ? `<button class="btn p" data-s>${sig[1]}</button>` : ''}` });
+    const m = modal({ clase: 'l', titulo: `${esc(p.numero)} · ${esc(p.contacto.nombre)}`, html: `<p style="color:var(--muted);line-height:1.7;margin-bottom:12px">${esc(p.contacto.telefono)}${p.entrega ? ` · ${esc([p.entrega.direccion, p.entrega.detalle].filter(Boolean).join(', '))} (${fnum(p.entrega.distanciaM / 1000, 1)} km)` : ''}${p.entrega?.notas ? `<br>${esc(p.entrega.notas)}` : ''}</p><div class="card" id="it"></div>${p.estado === 'listo' && p.tipo !== 'recoger' ? `<div class="f" style="margin-top:14px"><label>Domiciliario</label><select class="in" id="dm">${D.domiciliarios.map(d => `<option value="${d._id}" ${d._id === p.domiciliario?._id ? 'selected' : ''}>${esc(d.nombre)}${d.enRuta ? ` — ${d.enRuta} en ruta` : d.disponible ? '' : ' — no disponible'}</option>`).join('')}</select></div>` : ''}<p class="n" style="margin-top:14px">Productos ${dinero(p.totalProductos)} · Domicilio ${dinero(p.domicilio)} <b style="font-size:20px;margin-left:10px">${dinero(p.total)}</b></p>`, pie: `<button class="btn d" data-c style="margin-right:auto">Cancelar pedido</button><button class="btn" data-o><i class="fa-solid fa-print"></i> Imprimir orden</button>${edit ? '<button class="btn" data-a>Guardar cantidades</button>' : ''}${sig ? `<button class="btn p" data-s>${sig[1]}</button>` : ''}` });
     tabla(m.q('#it'), [{ t: 'Producto', f: i => `${esc(i.nombre)}${i.nota ? `<small>${esc(i.nota)}</small>` : ''}` }, { t: 'Pidió', n: 1, f: i => `${fnum(i.cantidad)} ${i.porPeso ? i.unidad : ''}` }, { t: 'Alistado', n: 1, f: i => edit ? `<input class="in" type="number" step="any" min="0" style="width:110px" data-it="${i._id}" value="${i.cantidadReal ?? (i.porPeso ? '' : i.cantidad)}">` : fnum(i.cantidadReal ?? i.cantidad) }, { t: 'Total', n: 1, f: i => dinero(i.total) }], p.items);
     const items = () => m.qq('[data-it]').filter(i => i.value !== '').map(i => ({ item: i.dataset.it, cantidad: Number(i.value) }));
     m.q('[data-a]')?.addEventListener('click', async () => { if (await datos(`/pedidos/${p._id}/alistar`, 'PUT', { items: items() })) { m.cerrar(); toast('Guardado'); cargar(); } });
-    m.q('[data-s]')?.addEventListener('click', async () => { if (edit && items().length && !(await datos(`/pedidos/${p._id}/alistar`, 'PUT', { items: items() }))) return; if (await datos(`/pedidos/${p._id}/estado`, 'PUT', { estado: sig[0], domiciliario: m.q('#dm')?.value })) { m.cerrar(); cargar(); } });
+    m.q('[data-o]').onclick = () => imprimirOrden(p._id);
+    m.q('[data-s]')?.addEventListener('click', async () => { if (edit && items().length && !(await datos(`/pedidos/${p._id}/alistar`, 'PUT', { items: items() }))) return; if (await datos(`/pedidos/${p._id}/estado`, 'PUT', { estado: sig[0], domiciliario: m.q('#dm')?.value })) { m.cerrar(); cargar();
+      // Al quedar listo sale la orden en la impresora de domicilios (con pesos y total reales)
+      const im = POS.empresa.domicilios?.impresora || {};
+      if (sig[0] === 'listo' && p.tipo === 'domicilio' && im.modo !== 'ninguna' && im.automatica !== false) imprimirOrden(p._id);
+    } });
     m.q('[data-c]').onclick = () => { const x = modal({ clase: 's', titulo: 'Cancelar pedido', html: `${p.pagado ? '<div class="aviso m" style="margin-bottom:12px">El cliente ya pagó: devuelve el dinero por la pasarela.</div>' : ''}<div id="f"></div>`, pie: '<button class="btn p" data-s>Cancelar pedido</button>' }); const f = formulario(x.q('#f'), [{ k: 'motivo', l: 'Motivo', w: 12, req: 1 }]); x.q('[data-s]').onclick = async () => { const o = f.validar(); if (o && await datos(`/pedidos/${p._id}/estado`, 'PUT', { estado: 'cancelado', ...o })) { x.cerrar(); m.cerrar(); cargar(); } }; };
+  }
+  // Orden de domicilio en la impresora de domicilios (Configuración → Domicilios), aparte de las cajas
+  async function imprimirOrden(id) {
+    const im = POS.empresa.domicilios?.impresora || {};
+    if (im.modo === 'ninguna') return toast('La impresora de domicilios está desactivada en Configuración', 'mal');
+    const p = await datos('/pedidos/' + id); if (!p) return;
+    try { await OrdenDespacho.imprimir(OrdenDespacho.lineas(p, { empresa: POS.empresa, pais: POS.pais }), im); if (im.modo === 'plugin') toast('Orden enviada a ' + im.nombre); }
+    catch (e) { toast(e.message, 'mal'); }
   }
   $('hist').onclick = async () => { const m = modal({ clase: 'l', titulo: 'Historial de pedidos', html: '<div class="filtros" id="rg" style="margin-bottom:14px"></div><div class="card" id="t"></div>' }); const rg = rango(m.q('#rg'), () => ir(), 6); const ir = async () => { const d = await datos('/pedidos?' + rg()); if (d) tabla(m.q('#t'), [{ t: 'Pedido', f: p => `<b>${esc(p.numero)}</b><small>${fecha(p.createdAt)}</small>` }, { t: 'Cliente', f: p => esc(p.contacto.nombre) }, { t: 'Domiciliario', f: p => esc(p.domiciliario?.nombre || '—') }, { t: 'Estado', f: p => `<span class="bd ${p.estado === 'entregado' ? 'ok' : p.estado === 'cancelado' ? 'mal' : 'az'}">${p.estado.replace('_', ' ')}</span>${p.motivoCancelacion ? `<small>${esc(p.motivoCancelacion)}</small>` : ''}` }, { t: 'Nota', f: p => p.calificacion?.estrellas ? '★'.repeat(p.calificacion.estrellas) : '' }, { t: 'Total', n: 1, f: p => dinero(p.total) }], d); }; ir(); };
   cargar(); setInterval(cargar, 10000);
