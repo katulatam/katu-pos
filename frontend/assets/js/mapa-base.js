@@ -32,6 +32,7 @@
   };
 
   window.capaMapa = function (mapa) {
+    mapa.attributionControl?.setPrefix(false);   // sin el enlace de Leaflet (su licencia no lo exige)
     const x = { mapa, capa: null };
     mapas.push(x);
     config().then(async c => {

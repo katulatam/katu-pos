@@ -25,7 +25,7 @@ export default function Mapa({ centro, puntos = [], elegir, pin, alto = 260 }) {
   useEffect(() => { let vivo = true; config().then(c => { if (vivo) setCfg(c); }); return () => { vivo = false; }; }, []);
   const html = useMemo(() => cfg === null ? '' : `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><style>html,body,#m{height:100%;margin:0}</style></head><body><div id="m"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script><script>
 var P=${JSON.stringify(puntos.map(p => ({ lat: num(p.lat), lng: num(p.lng), c: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#05A5BC' })))};
-var m=L.map('m',{attributionControl:true}).setView([${num(centro?.lat)},${num(centro?.lng)}],16);${fondo(cfg?.google)}
+var m=L.map('m',{attributionControl:true});m.attributionControl.setPrefix(false);m.setView([${num(centro?.lat)},${num(centro?.lng)}],16);${fondo(cfg?.google)}
 P.forEach(function(p){L.circleMarker([p.lat,p.lng],{radius:11,color:'#fff',weight:3,fillColor:p.c,fillOpacity:1}).addTo(m)});if(P.length>1)m.fitBounds(P.map(function(p){return[p.lat,p.lng]}),{padding:[40,40],maxZoom:16});
 ${elegir ? `var ico=L.divIcon({className:'',html:'<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;background:#CC2F45;border:3px solid #fff;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.35)"></div>',iconSize:[26,26],iconAnchor:[13,26]});
 var k=null;function avisar(ll){window.ReactNativeWebView.postMessage(JSON.stringify({lat:ll.lat,lng:ll.lng}))}
